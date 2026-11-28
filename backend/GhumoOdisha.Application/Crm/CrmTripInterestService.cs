@@ -15,7 +15,7 @@ public interface ICrmTripInterestService
     Task UpdateInterestAsync(int interestId, UpdateTripInterestRequest request, CancellationToken cancellationToken = default);
     Task ChangeStatusAsync(int interestId, ChangeCrmStatusRequest request, int adminUserId, CancellationToken cancellationToken = default);
     Task DeleteInterestAsync(int interestId, CancellationToken cancellationToken = default);
-    Task<CrmPipelineDto> GetPipelineAsync(int? tripId, int? tripDateSlotId, LeadSource? source, int itemsPerColumn, CancellationToken cancellationToken = default);
+    Task<CrmPipelineDto> GetPipelineAsync(int? tripId, int? tripDateSlotId, LeadSource? source, int itemsPerColumn, CancellationToken cancellationToken = default, int? scopeAdminUserId = null);
 }
 
 public class CrmTripInterestService(IGhumoOdishaDbContext db) : ICrmTripInterestService
@@ -29,6 +29,10 @@ public class CrmTripInterestService(IGhumoOdishaDbContext db) : ICrmTripInterest
         var page = Math.Max(1, filter.Page);
         var pageSize = Math.Clamp(filter.PageSize, 1, 200);
         var query = Filter(db.CustomerTripInterests.AsNoTracking(), filter.TripId, filter.TripDateSlotId, filter.Source);
+        if (filter.ScopeAdminUserId is { } scope)
+        {
+            query = query.Where(i => i.Customer.AssignedAdminUserId == scope);
+        }
 
         if (filter.Status.HasValue)
         {
@@ -171,10 +175,14 @@ public class CrmTripInterestService(IGhumoOdishaDbContext db) : ICrmTripInterest
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    public async Task<CrmPipelineDto> GetPipelineAsync(int? tripId, int? tripDateSlotId, LeadSource? source, int itemsPerColumn, CancellationToken cancellationToken = default)
+    public async Task<CrmPipelineDto> GetPipelineAsync(int? tripId, int? tripDateSlotId, LeadSource? source, int itemsPerColumn, CancellationToken cancellationToken = default, int? scopeAdminUserId = null)
     {
         var take = Math.Clamp(itemsPerColumn, 1, 100);
         var query = Filter(db.CustomerTripInterests.AsNoTracking(), tripId, tripDateSlotId, source);
+        if (scopeAdminUserId is { } scope)
+        {
+            query = query.Where(i => i.Customer.AssignedAdminUserId == scope);
+        }
         // Completed trips are history: only the last 90 days show on the board.
         var completedSince = DateTime.UtcNow.AddDays(-90);
 

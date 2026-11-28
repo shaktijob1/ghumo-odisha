@@ -40,6 +40,9 @@ public record BookingResponseDto(
     // shows "not applicable" instead of the coupon field (and the API rejects a code anyway).
     bool CouponsAllowed = true,
     // Open (unpaid) checkouts: when the unpaid-request expiry cancels it if it's still not paid.
-    DateTime? PaymentDueBy = null);
+    DateTime? PaymentDueBy = null,
+    // "Choose your own dates" bookings: no departure slot; their length and package price breakdown.
+    bool IsCustom = false,
+    CustomDates.CustomBookingDetailsDto? Custom = null);
 
 public record CreateBookingResult(BookingResponseDto Booking, string WhatsAppMessage);

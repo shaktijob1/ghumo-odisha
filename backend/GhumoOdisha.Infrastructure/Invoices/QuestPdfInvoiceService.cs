@@ -72,8 +72,9 @@ public class QuestPdfInvoiceService(IGhumoOdishaDbContext db, IOptions<CompanyOp
 
     private sealed record InvoiceModel(Booking Booking, string? CouponCode)
     {
-        // Only confirmed/completed bookings get an invoice, and those always keep their slot.
-        public TripDateSlot Slot => Booking.TripDateSlot!;
+        // Only confirmed/completed bookings get an invoice; fixed-date ones always keep their slot.
+        // A custom-dates booking has none, so its own dates stand in (never saved).
+        public TripDateSlot Slot => Booking.TripDateSlot ?? new TripDateSlot { StartDate = Booking.StartDate, EndDate = Booking.EndDate };
         public Trip Trip => Booking.Trip;
         public decimal Subtotal => Booking.AmountPerPerson * Booking.NumberOfSeats;
         public IReadOnlyList<BookingPayment> Payments => Booking.Payments.OrderBy(p => p.PaidAt).ThenBy(p => p.BookingPaymentId).ToList();
@@ -194,7 +195,8 @@ public class QuestPdfInvoiceService(IGhumoOdishaDbContext db, IOptions<CompanyOp
     private static void ComposeTripDetails(IContainer container, InvoiceModel m)
     {
         var b = m.Booking;
-        var nights = m.Slot.EndDate.DayNumber - m.Slot.StartDate.DayNumber;
+        // Overnight travel: the nights on the road there and back aren't trip nights.
+        var nights = Math.Max(0, m.Slot.EndDate.DayNumber - m.Slot.StartDate.DayNumber - (b.OvernightTravel ? 2 : 0));
         var duration = nights > 0 ? $"{nights + 1} Days / {nights} {(nights == 1 ? "Night" : "Nights")}" : "1 Day";
 
         // The booking's chosen pickup point if it has one, else the trip's first stop in route order.
@@ -234,6 +236,10 @@ public class QuestPdfInvoiceService(IGhumoOdishaDbContext db, IOptions<CompanyOp
             {
                 r.RelativeItem().Column(c =>
                 {
+                    if (m.Booking.IsCustom)
+                    {
+                        KeyValue(c, "Booking type", $"Custom dates · {m.Booking.CustomNights + 1} days");
+                    }
                     KeyValue(c, "Departure", FormatLongDate(m.Slot.StartDate));
                     KeyValue(c, "Return / arrival", FormatLongDate(m.Slot.EndDate));
                     KeyValue(c, "Pickup point", pickup?.Location ?? "Will be shared by our team");
@@ -243,7 +249,7 @@ public class QuestPdfInvoiceService(IGhumoOdishaDbContext db, IOptions<CompanyOp
                 r.RelativeItem().Column(c =>
                 {
                     KeyValue(c, "Travellers", $"{b.NumberOfSeats} {(b.NumberOfSeats == 1 ? "seat" : "seats")}");
-                    KeyValue(c, "Rooms allotted", RoomAllocation.ForSeats(b.NumberOfSeats).ToString(CultureInfo.InvariantCulture));
+                    KeyValue(c, "Rooms allotted", RoomAllocation.For(b).ToString(CultureInfo.InvariantCulture));
                     if (b.MaleCount.HasValue || b.FemaleCount.HasValue)
                     {
                         KeyValue(c, "Male / Female", $"{b.MaleCount ?? 0} / {b.FemaleCount ?? 0}");

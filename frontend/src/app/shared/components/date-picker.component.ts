@@ -23,7 +23,7 @@ interface DayCell {
           <div class="dpick-head">
             <button type="button" class="dpick-nav" (click)="prevMonth()" [disabled]="!canGoPrev" aria-label="Previous month">&lsaquo;</button>
             <b>{{ monthLabel }}</b>
-            <button type="button" class="dpick-nav" (click)="nextMonth()" aria-label="Next month">&rsaquo;</button>
+            <button type="button" class="dpick-nav" (click)="nextMonth()" [disabled]="!canGoNext" aria-label="Next month">&rsaquo;</button>
           </div>
           <div class="dpick-week">
             @for (w of weekdays; track $index) { <span>{{ w }}</span> }
@@ -55,6 +55,10 @@ export class DatePickerComponent {
   @Input() value = '';
   @Input() placeholder = 'Select date';
   @Input() min: string | null = null;
+  /** Last day that can be picked (optional), e.g. the end of a booking window. */
+  @Input() max: string | null = null;
+  /** On open: bring the calendar into view and put focus on the chosen day (or the first open one). */
+  @Input() focusOnOpen = false;
   @Output() valueChange = new EventEmitter<string>();
 
   readonly open = signal(false);
@@ -75,8 +79,19 @@ export class DatePickerComponent {
     const next = !this.open();
     this.open.set(next);
     if (next) {
-      this.viewMonth.set(this.startOfMonth(this.value ? this.parseIso(this.value) : new Date()));
+      this.viewMonth.set(this.startOfMonth(this.value ? this.parseIso(this.value) : this.min ? this.parseIso(this.min) : new Date()));
+      if (this.focusOnOpen) setTimeout(() => this.focusDay());
     }
+  }
+
+  /** Scrolls the open calendar into view and focuses the selected day (else the first pickable one). */
+  private focusDay(): void {
+    const pop = this.host.nativeElement.querySelector<HTMLElement>('.dpick-pop');
+    if (!pop) return;
+    const day = pop.querySelector<HTMLButtonElement>('.dpick-cell.sel:not(:disabled)') ?? pop.querySelector<HTMLButtonElement>('.dpick-cell:not(:disabled)');
+    const reduced = typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    pop.scrollIntoView({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' });
+    day?.focus({ preventScroll: true });
   }
 
   get displayLabel(): string {
@@ -96,12 +111,13 @@ export class DatePickerComponent {
     const first = this.viewMonth();
     const gridStart = new Date(first.getFullYear(), first.getMonth(), 1 - first.getDay());
     const minDate = this.min ? this.parseIso(this.min) : null;
+    const maxDate = this.max ? this.parseIso(this.max) : null;
     const cells = Array.from({ length: 42 }, (_, i) => {
       const date = new Date(gridStart.getFullYear(), gridStart.getMonth(), gridStart.getDate() + i);
       return {
         date,
         inMonth: date.getMonth() === first.getMonth(),
-        disabled: !!minDate && date < minDate,
+        disabled: (!!minDate && date < minDate) || (!!maxDate && date > maxDate),
       };
     });
     // Drop whole weeks that are entirely before `min` (e.g. late in the month only the last week or
@@ -132,7 +148,14 @@ export class DatePickerComponent {
     this.viewMonth.set(new Date(d.getFullYear(), d.getMonth() - 1, 1));
   }
 
+  /** No stepping forward into months entirely after `max`. */
+  get canGoNext(): boolean {
+    if (!this.max) return true;
+    return this.viewMonth() < this.startOfMonth(this.parseIso(this.max));
+  }
+
   nextMonth(): void {
+    if (!this.canGoNext) return;
     const d = this.viewMonth();
     this.viewMonth.set(new Date(d.getFullYear(), d.getMonth() + 1, 1));
   }

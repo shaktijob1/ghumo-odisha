@@ -11,7 +11,7 @@ namespace GhumoOdisha.Application.Crm;
 public interface ICrmFollowUpService
 {
     Task<PagedResult<CrmFollowUpDto>> GetFollowUpsAsync(CrmFollowUpFilter filter, CancellationToken cancellationToken = default);
-    Task<CrmFollowUpSummaryDto> GetSummaryAsync(int? assignedAdminUserId, CancellationToken cancellationToken = default);
+    Task<CrmFollowUpSummaryDto> GetSummaryAsync(int? assignedAdminUserId, CancellationToken cancellationToken = default, int? scopeAdminUserId = null);
     Task<int> CreateFollowUpAsync(CreateFollowUpRequest request, int adminUserId, CancellationToken cancellationToken = default);
     Task CompleteAsync(int followUpId, CompleteFollowUpRequest request, int adminUserId, CancellationToken cancellationToken = default);
     Task RescheduleAsync(int followUpId, RescheduleFollowUpRequest request, CancellationToken cancellationToken = default);
@@ -31,6 +31,10 @@ public class CrmFollowUpService(IGhumoOdishaDbContext db, IOptions<CrmOptions> o
         var upcomingUntil = today.AddDays(_options.UpcomingFollowUpDays);
 
         var query = db.CrmFollowUps.AsNoTracking();
+        if (filter.ScopeAdminUserId is { } scope)
+        {
+            query = query.Where(f => f.Customer.AssignedAdminUserId == scope);
+        }
         query = filter.Bucket switch
         {
             CrmFollowUpBucket.Today => query.Where(f => f.Status == CrmFollowUpStatus.Pending && f.DueDate == today),
@@ -68,11 +72,15 @@ public class CrmFollowUpService(IGhumoOdishaDbContext db, IOptions<CrmOptions> o
         return new PagedResult<CrmFollowUpDto> { Items = items, TotalCount = total, Page = page, PageSize = pageSize };
     }
 
-    public async Task<CrmFollowUpSummaryDto> GetSummaryAsync(int? assignedAdminUserId, CancellationToken cancellationToken = default)
+    public async Task<CrmFollowUpSummaryDto> GetSummaryAsync(int? assignedAdminUserId, CancellationToken cancellationToken = default, int? scopeAdminUserId = null)
     {
         var today = TripCalendar.Today();
         var upcomingUntil = today.AddDays(_options.UpcomingFollowUpDays);
         var pending = db.CrmFollowUps.AsNoTracking().Where(f => f.Status == CrmFollowUpStatus.Pending);
+        if (scopeAdminUserId is { } scope)
+        {
+            pending = pending.Where(f => f.Customer.AssignedAdminUserId == scope);
+        }
         if (assignedAdminUserId.HasValue)
         {
             pending = pending.Where(f => f.AssignedAdminUserId == assignedAdminUserId.Value);
@@ -205,7 +213,7 @@ public class CrmFollowUpService(IGhumoOdishaDbContext db, IOptions<CrmOptions> o
 
     private async Task EnsureAdminAsync(int? adminUserId, CancellationToken cancellationToken)
     {
-        if (adminUserId is { } id && !await db.AdminUsers.AnyAsync(a => a.AdminUserId == id && a.Role == "Admin", cancellationToken))
+        if (adminUserId is { } id && !await db.AdminUsers.AnyAsync(a => a.AdminUserId == id && !a.IsDisabled && (a.Role == Auth.AdminRoles.Admin || a.Role == Auth.AdminRoles.CrmAgent), cancellationToken))
         {
             throw new ValidationAppException(["Choose an admin user to assign this follow-up to."]);
         }

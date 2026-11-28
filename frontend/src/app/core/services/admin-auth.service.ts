@@ -14,6 +14,10 @@ export class AdminAuthService {
 
   readonly currentAdmin = computed(() => this.session());
   readonly isAuthenticated = computed(() => !!this.session());
+  /** CRM staff: only Admin → CRM, only their assigned customers (the API enforces it too). */
+  readonly isCrmAgent = computed(() => this.session()?.role === 'CrmAgent');
+  /** Where this person lands after signing in. */
+  readonly homeUrl = computed(() => (this.isCrmAgent() ? '/admin/crm/customers' : '/admin/dashboard'));
 
   constructor(
     private readonly http: HttpClient,

@@ -24,6 +24,7 @@ import { FaqListComponent } from '../../shared/components/faq-list.component';
 import { TravelMomentsComponent } from './travel-moments.component';
 import { HomeStoriesComponent } from './home-stories.component';
 import { HomeHolidaysComponent } from './home-holidays.component';
+import { HomeLiveBookingsComponent } from './home-live-bookings.component';
 import { SiteContentService } from '../../core/services/site-content.service';
 import { toSignal } from '@angular/core/rxjs-interop';
 import { catchError, of } from 'rxjs';
@@ -75,7 +76,7 @@ interface Feature {
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule, FormsModule, TripCardComponent, DestinationCardComponent, FeatureCardComponent, ImageUrlPipe, VehicleSearchFormComponent, CarResultsComponent, FaqListComponent, TravelMomentsComponent, HomeStoriesComponent, HomeHolidaysComponent],
+  imports: [CommonModule, FormsModule, TripCardComponent, DestinationCardComponent, FeatureCardComponent, ImageUrlPipe, VehicleSearchFormComponent, CarResultsComponent, FaqListComponent, TravelMomentsComponent, HomeStoriesComponent, HomeHolidaysComponent, HomeLiveBookingsComponent],
   templateUrl: './dashboard.component.html',
   styles: `
     .hx-h1-sub { display: block; margin-top: 12px; font-family: var(--font-body); font-size: clamp(17px, 1.9vw, 24px); font-weight: 600; line-height: 1.3; letter-spacing: 0; color: var(--accent); }
@@ -212,8 +213,8 @@ export class DashboardComponent implements OnInit, OnDestroy {
     { key: 'holidays', title: 'Holidays', subtitle: 'Custom holiday packages' },
   ];
   readonly searchTab = signal<SearchTab>('trips');
-  /** Trips and Holidays always; Vehicles only while the Cars switch (Features:HideCarsAndHolidays) is off. */
-  readonly visibleSearchTabs = computed(() => (this.tripsOnly() ? this.searchTabs.filter((t) => t.key !== 'cars') : this.searchTabs));
+  /** Trips only while the Cars / Holidays switch (Features:HideCarsAndHolidays) is on; all three once it's off. */
+  readonly visibleSearchTabs = computed(() => (this.tripsOnly() ? this.searchTabs.filter((t) => t.key === 'trips') : this.searchTabs));
 
   selectSearchTab(tab: SearchTab): void {
     this.closeSearchPopovers();
@@ -499,7 +500,7 @@ export class DashboardComponent implements OnInit, OnDestroy {
     if (this.showTripFilter) this.loadCategories();
     this.loadDestinations();
     this.siteFeatures.load().subscribe((f) => {
-      if (f.hideCarsAndHolidays && this.searchTab() === 'cars') {
+      if (f.hideCarsAndHolidays && this.searchTab() !== 'trips') {
         this.searchTab.set('trips');
       }
     });

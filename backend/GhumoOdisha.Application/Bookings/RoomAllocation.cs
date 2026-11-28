@@ -7,4 +7,7 @@ namespace GhumoOdisha.Application.Bookings;
 public static class RoomAllocation
 {
     public static int ForSeats(int seats) => seats <= 0 ? 0 : Math.Max(1, seats / 2);
+
+    /// <summary>The booking's rooms: the number the organizer set on a manual booking, else one per two seats.</summary>
+    public static int For(Domain.Entities.Booking booking) => booking.RoomsOverride ?? ForSeats(booking.NumberOfSeats);
 }

@@ -5,6 +5,7 @@ import { AdminDashboardService } from '../../../core/services/admin-dashboard.se
 import { AdminHeroService } from '../../../core/services/admin-hero.service';
 import { HeroService } from '../../../core/services/hero.service';
 import { ToastService } from '../../../core/services/toast.service';
+import { FeatureService } from '../../../core/services/feature.service';
 import { Dashboard } from '../../../core/models/dashboard.model';
 import { StatePanelComponent } from '../../../shared/components/state-panel.component';
 import { ImageUrlPipe } from '../../../shared/pipes/image-url.pipe';
@@ -25,6 +26,9 @@ export class DashboardComponent implements OnInit {
   private readonly heroService = inject(AdminHeroService);
   private readonly heroPhotoService = inject(HeroService);
   private readonly toast = inject(ToastService);
+
+  /** appsettings Features:HideCarsAndHolidays — the Cars section is hidden. */
+  readonly hideCarsAndHolidays = inject(FeatureService).hideCarsAndHolidays;
 
   readonly state = signal<LoadState>('loading');
   readonly dashboard = signal<Dashboard | null>(null);

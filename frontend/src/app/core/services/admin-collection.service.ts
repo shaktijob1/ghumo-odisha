@@ -21,7 +21,8 @@ export class AdminCollectionService {
 
   getSheet(tripId: number, dateSlotId: number | null): Observable<CollectionSheet> {
     let params = new HttpParams();
-    if (dateSlotId) params = params.set('dateSlotId', dateSlotId);
+    // 0 is a real choice: the trip's custom-dates bookings.
+    if (dateSlotId !== null && dateSlotId !== undefined) params = params.set('dateSlotId', dateSlotId);
     return this.http.get<ApiResponse<CollectionSheet>>(`${base()}/trips/${tripId}`, { params }).pipe(map((r) => r.data!));
   }
 

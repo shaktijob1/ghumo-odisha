@@ -14,7 +14,8 @@ public record TripHighlightDto(int TripHighlightId, string PlaceName, string Des
 
 public record ItineraryPointDto(int ItineraryPointId, string Time, string Description, int DisplayOrder);
 
-public record ItineraryDayDto(int ItineraryDayId, int DayNumber, string Title, string Description, int DisplayOrder, IReadOnlyList<ItineraryPointDto> Points);
+/// <param name="Nights">Null = the main itinerary; 1, 2, 3… = the "N Nights / N+1 Days" itinerary.</param>
+public record ItineraryDayDto(int ItineraryDayId, int DayNumber, string Title, string Description, int DisplayOrder, IReadOnlyList<ItineraryPointDto> Points, int? Nights = null);
 
 /// <param name="GentsBooked">Gents / ladies already booked (paid) on this date — shown to customers instead of seats left.</param>
 /// <param name="GentsLeft">Places still open for gents / ladies — no gender cap, so both equal the seats still free.</param>
@@ -30,7 +31,9 @@ public record DateSlotDto(int TripDateSlotId, DateOnly StartDate, DateOnly EndDa
     /// <summary>Last day of the early-booking price; null when it doesn't apply today.</summary>
     DateOnly? EarlyBirdEndsOn,
     /// <summary>This departure's own price as set by the admin; null = it uses the trip's price.</summary>
-    decimal? SlotPrice = null);
+    decimal? SlotPrice = null,
+    /// <summary>Leaves on the night of StartDate, back on the morning of EndDate — the road nights aren't trip nights.</summary>
+    bool OvernightTravel = false);
 
 public record TripInclusionsDto(
     bool Breakfast, bool Lunch, bool Dinner, bool Stay, bool Coordinator,

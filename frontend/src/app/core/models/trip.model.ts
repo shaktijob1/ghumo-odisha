@@ -89,6 +89,8 @@ export interface ItineraryDay {
   description: string;
   displayOrder: number;
   points: ItineraryPoint[];
+  /** Null = the main itinerary; 1, 2, 3… = the "N Nights / N+1 Days" itinerary this day belongs to. */
+  nights?: number | null;
 }
 
 export interface DateSlot {
@@ -115,6 +117,8 @@ export interface DateSlot {
   earlyBirdEndsOn: string | null;
   /** This departure's own price set by the admin; null = the trip's price. */
   slotPrice?: number | null;
+  /** Leaves Bhubaneswar on the night of startDate, back the morning of endDate — the road nights aren't trip nights. */
+  overnightTravel?: boolean;
 }
 
 export interface TripSummary {
@@ -259,6 +263,8 @@ export interface AddDateSlotRequest {
   totalSeats: number;
   /** This date's own price; null = the trip's price. */
   pricePerPerson?: number | null;
+  /** Leaves on the night of startDate, back the morning of endDate (10 → 13 = 1 Night / 2 Days). */
+  overnightTravel?: boolean;
 }
 
 export interface UpdateDateSlotRequest extends AddDateSlotRequest {
@@ -269,6 +275,8 @@ export interface AddItineraryDayRequest {
   dayNumber: number;
   title: string;
   description: string;
+  /** Null = the main itinerary; 1, 2, 3… = that length's itinerary. */
+  nights?: number | null;
 }
 
 export interface UpdateItineraryDayRequest extends AddItineraryDayRequest {

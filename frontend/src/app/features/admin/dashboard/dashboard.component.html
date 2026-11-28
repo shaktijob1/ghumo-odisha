@@ -108,4 +108,6 @@
   }
 }
 
-<app-cars-dashboard-section></app-cars-dashboard-section>
+@if (!hideCarsAndHolidays()) {
+  <app-cars-dashboard-section></app-cars-dashboard-section>
+}

@@ -4,7 +4,7 @@ import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AdminCrmService } from '../../../../core/services/admin-crm.service';
 import { AdminTripService } from '../../../../core/services/admin-trip.service';
 import { AdminTripListItem } from '../../../../core/models/trip.model';
-import { CrmDeparture, CrmEnquiryStatuses, CrmStatus, CrmStatusLabels } from '../../../../core/models/crm.model';
+import { CrmDeparture, CrmEnquiryStatuses, CrmStatus, CrmStatusLabels, CrmTripOption, CrmDepartureOption } from '../../../../core/models/crm.model';
 import { apiErrorMessage } from '../../../../shared/utils/api-error';
 import { TripStatus } from '../../../../core/models/enums.model';
 
@@ -91,8 +91,8 @@ export class CrmInterestDialogComponent implements OnChanges {
 
   readonly stages = CrmEnquiryStatuses;
   readonly labels = CrmStatusLabels;
-  readonly trips = signal<AdminTripListItem[]>([]);
-  readonly departures = signal<CrmDeparture[]>([]);
+  readonly trips = signal<CrmTripOption[]>([]);
+  readonly departures = signal<CrmDepartureOption[]>([]);
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
 
@@ -117,7 +117,7 @@ export class CrmInterestDialogComponent implements OnChanges {
     this.error.set(null);
     this.form.reset({ tripId: null, tripDateSlotId: null, travellers: 2, status: CrmStatus.Interested, nextFollowUpDate: '', expectedAmount: null, notes: '' });
     if (this.trips().length === 0) {
-      this.tripService.getTrips(1, 100, undefined, TripStatus.Active).subscribe({ next: (r) => this.trips.set(r.items), error: () => undefined });
+      this.crm.lookupTrips(true).subscribe({ next: (r) => this.trips.set(r), error: () => undefined });
     }
     if (this.tripId) {
       this.form.controls.tripId.setValue(this.tripId, { emitEvent: false });
@@ -160,10 +160,10 @@ export class CrmInterestDialogComponent implements OnChanges {
     this.departures.set([]);
     this.form.controls.tripDateSlotId.setValue(null, { emitEvent: false });
     if (!tripId) return;
-    this.crm.departures({ tripId, pageSize: 100 }).subscribe({
+    this.crm.lookupDepartures(tripId).subscribe({
       next: (r) => {
-        this.departures.set(r.items);
-        if (select && r.items.some((d) => d.tripDateSlotId === select)) this.form.controls.tripDateSlotId.setValue(select);
+        this.departures.set(r);
+        if (select && r.some((d) => d.tripDateSlotId === select)) this.form.controls.tripDateSlotId.setValue(select);
       },
       error: () => undefined,
     });

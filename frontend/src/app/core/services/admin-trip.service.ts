@@ -20,6 +20,7 @@ import {
   UpdatePickupPointRequest,
   UpdateTripRequest,
 } from '../models/trip.model';
+import { AdminCustomPricing, SaveCustomPricingRequest } from '../models/custom-dates.model';
 
 const base = () => `${environment.apiUrl}/admin`;
 
@@ -39,6 +40,16 @@ export class AdminTripService {
 
   getTrip(id: number): Observable<AdminTripDetail> {
     return this.http.get<ApiResponse<AdminTripDetail>>(`${base()}/trips/${id}`).pipe(map((r) => r.data!));
+  }
+
+  /** "Choose your own dates" pricing: lengths offered and group-size package prices, with warnings. */
+  getCustomPricing(tripId: number): Observable<AdminCustomPricing> {
+    return this.http.get<ApiResponse<AdminCustomPricing>>(`${base()}/trips/${tripId}/custom-pricing`).pipe(map((r) => r.data!));
+  }
+
+  /** Replaces the trip's whole custom-dates pricing (an empty list switches the option off). */
+  saveCustomPricing(tripId: number, request: SaveCustomPricingRequest): Observable<AdminCustomPricing> {
+    return this.http.put<ApiResponse<AdminCustomPricing>>(`${base()}/trips/${tripId}/custom-pricing`, request).pipe(map((r) => r.data!));
   }
 
   createTrip(request: CreateTripRequest): Observable<{ tripId: number }> {

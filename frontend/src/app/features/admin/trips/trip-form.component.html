@@ -203,6 +203,8 @@
 
     <app-trip-about-editor [tripId]="t.tripId" [about]="t.about" [inclusions]="t.inclusions"></app-trip-about-editor>
 
+    <app-trip-custom-pricing [tripId]="t.tripId"></app-trip-custom-pricing>
+
     <div class="formsec">
       <h4>Date ranges</h4>
       <div class="sub">Section D · available seats start equal to total seats</div>
@@ -223,13 +225,18 @@
                 <input class="inp" type="number" min="1" [placeholder]="'Trip price ₹' + (t.amountPerPerson | number:'1.0-0')" [(ngModel)]="slotDraft.pricePerPerson" [ngModelOptions]="{standalone: true}" />
               </div>
             </div>
+            <label class="ovn">
+              <input type="checkbox" [ngModel]="slotDraft.overnightTravel" (ngModelChange)="onOvernightChange(slotDraft, $event)" [ngModelOptions]="{standalone: true}" />
+              <span><b>Overnight travel</b> — leaves Bhubaneswar on the start date's night, back on the end date's morning (those two nights aren't counted)</span>
+            </label>
+            @if (slotSummary(slotDraft)) { <p class="note" style="margin:4px 0 0">{{ slotSummary(slotDraft) }}</p> }
             <div class="row" style="gap:8px;margin:8px 0 4px">
               <button type="button" class="btn sm" (click)="saveDateSlot(s)">Save date</button>
               <button type="button" class="btn sm ghost" (click)="editingSlotId.set(null)">Cancel</button>
             </div>
           } @else {
             <div class="f4">
-              <div><b>{{ s.startDate | date:'d MMM y' }} → {{ s.endDate | date:'d MMM y' }}</b><div class="note">{{ s.availableSeats }} / {{ s.totalSeats }} available</div></div>
+              <div><b>{{ s.startDate | date:'d MMM y' }} → {{ s.endDate | date:'d MMM y' }}</b><div class="note">{{ s.availableSeats }} / {{ s.totalSeats }} available@if (s.overnightTravel) { · <span style="color:var(--accent);font-weight:600">overnight travel</span> }</div>@if (s.overnightTravel) { <div class="note">{{ slotSummary(s) }}</div> }</div>
               <div>
                 <b [style.color]="s.slotPrice ? 'var(--orange)' : null">₹{{ s.regularPrice | number:'1.0-0' }}</b>
                 <div class="note">{{ s.slotPrice ? 'Price for this date' : 'Trip price' }}@if (s.earlyBirdEndsOn) { · early ₹{{ s.pricePerPerson | number:'1.0-0' }} till {{ s.earlyBirdEndsOn | date:'d MMM' }} }</div>
@@ -253,6 +260,11 @@
           </div>
           <button class="btn sm" (click)="addDateSlot()">+ Add</button>
         </div>
+        <label class="ovn">
+          <input type="checkbox" [ngModel]="newSlot.overnightTravel" (ngModelChange)="onOvernightChange(newSlot, $event)" [ngModelOptions]="{standalone: true}" />
+          <span><b>Overnight travel</b> — leaves Bhubaneswar on the start date's night, back on the end date's morning (those two nights aren't counted)</span>
+        </label>
+        @if (slotSummary(newSlot)) { <p class="note" style="margin:4px 0 0">{{ slotSummary(newSlot) }}</p> }
         <p class="note" style="margin:8px 0 0">The end date fills in from the itinerary length — change it if needed. Leave the price empty to use the trip's price.</p>
       </div>
 
@@ -281,9 +293,26 @@
 
     <div class="formsec">
       <h4>Day-wise itinerary</h4>
-      <div class="sub">Section E</div>
+      <div class="sub">Section E · the main itinerary is shown for the fixed departures. Add an itinerary for each length you offer (e.g. 1 Night / 2 Days, 2 Nights / 3 Days) — customers switch between them on the trip page.</div>
 
-      @for (d of t.itineraryDays; track d.itineraryDayId) {
+      <!-- One tab per itinerary: the main one, then each length. -->
+      <div class="itn-tabs" role="tablist" aria-label="Itineraries">
+        <button type="button" role="tab" class="itn-tab" [class.on]="itineraryNights() === null" (click)="selectItinerary(null)">Main itinerary</button>
+        @for (n of itineraryLengths(t); track n) {
+          <button type="button" role="tab" class="itn-tab" [class.on]="itineraryNights() === n" (click)="selectItinerary(n)">{{ lengthLabel(n) }}</button>
+        }
+        <span class="itn-add">
+          <select class="inp" [(ngModel)]="newLengthNights" [ngModelOptions]="{standalone: true}" aria-label="Add an itinerary length">
+            <option [ngValue]="null">+ Add a length…</option>
+            @for (n of lengthChoices; track n) {
+              @if (!itineraryLengths(t).includes(n)) { <option [ngValue]="n">{{ lengthLabel(n) }}</option> }
+            }
+          </select>
+          <button type="button" class="btn sm ghost" [disabled]="!newLengthNights" (click)="addLength()">Add</button>
+        </span>
+      </div>
+
+      @for (d of daysFor(t); track d.itineraryDayId) {
         <div class="repeat">
           @if (editingDayId() === d.itineraryDayId) {
             <div class="f3">
@@ -343,7 +372,7 @@
       }
 
       <div class="repeat">
-        <div class="rh"><b>Add day</b></div>
+        <div class="rh"><b>Add day to {{ itineraryNights() === null ? 'the main itinerary' : lengthLabel(itineraryNights()!) }}</b></div>
         <div class="f3">
           <div class="fld" style="margin:0"><span class="lbl">Day number</span><input class="inp" type="number" [(ngModel)]="newDay.dayNumber" [ngModelOptions]="{standalone: true}" /></div>
           <div class="fld" style="margin:0"><span class="lbl">Day title</span><input class="inp" [(ngModel)]="newDay.title" [ngModelOptions]="{standalone: true}" /></div>

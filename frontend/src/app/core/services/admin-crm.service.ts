@@ -3,6 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, map } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse, PagedResult } from '../models/api-response.model';
+import { CreateManualBookingRequest } from '../models/booking.model';
 import {
   CompleteFollowUpRequest,
   CreateCrmCustomerRequest,
@@ -44,6 +45,8 @@ import {
   UpdateCrmCustomerRequest,
   UpdateCrmDepartureDetailsRequest,
   UpdateTripInterestRequest,
+  CrmDepartureOption,
+  CrmTripOption,
 } from '../models/crm.model';
 
 const base = () => `${environment.apiUrl}/admin/crm`;
@@ -120,6 +123,21 @@ export class AdminCrmService {
 
   addNote(customerId: number, text: string, customerTripInterestId: number | null): Observable<CrmNote> {
     return this.post(`customers/${customerId}/notes`, { text, customerTripInterestId });
+  }
+
+  // ---------- Pickers (open to CRM agents: names, dates, seats left and price only) ----------
+
+  lookupTrips(activeOnly = false): Observable<CrmTripOption[]> {
+    return this.get('lookup/trips', { activeOnly });
+  }
+
+  lookupDepartures(tripId: number, includePast = false): Observable<CrmDepartureOption[]> {
+    return this.get('lookup/departures', { tripId, includePast });
+  }
+
+  /** Phone / walk-in booking made from a customer's CRM page (same server rules as Bookings → Add booking). */
+  createBooking(request: CreateManualBookingRequest): Observable<{ bookingId: number; customerId: number }> {
+    return this.post('bookings', request);
   }
 
   admins(): Observable<CrmAdminUser[]> {

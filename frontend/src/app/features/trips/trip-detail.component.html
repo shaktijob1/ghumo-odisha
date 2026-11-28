@@ -186,9 +186,31 @@
 
           <app-trip-about-card [trip]="t"></app-trip-about-card>
 
-          @if (t.itineraryDays.length > 0) {
+          @if (customOffered() && !paymentConfirmed()) {
+            <!-- Highlighted: a private group can pick its own start date and length. -->
+            <section class="cdhero" aria-label="Choose your own dates">
+              <span class="cdhero-tag">New</span>
+              <div class="cdhero-txt">
+                <h2>Choose your own dates</h2>
+                <p>Planning a personalized private trip? Pick your own start date and trip length —
+                  @for (d of customOptions()!.durations; track d.nights; let last = $last) { {{ shortLength(d.nights) }}@if (!last) { · } }
+                  @if (customFromPrice()) { · from <b>₹{{ customFromPrice() | number:'1.0-0' }}</b>/person }</p>
+              </div>
+              <button type="button" class="btn cdhero-btn" (click)="openCustomBooking()">Choose dates</button>
+            </section>
+          }
+
+          @if (shownDays().length > 0) {
             <section class="tdsec">
-              <div class="tdsec-head"><div><h2><span class="up-g">Day-wise </span><span class="up-o">itinerary</span></h2><p>{{ t.itineraryDays.length }} day{{ t.itineraryDays.length === 1 ? '' : 's' }} · timings may shift slightly with weather and traffic.</p></div></div>
+              <div class="tdsec-head"><div><h2><span class="up-g">Day-wise </span><span class="up-o">itinerary</span></h2><p>{{ shownDays().length }} day{{ shownDays().length === 1 ? '' : 's' }} · timings may shift slightly with weather and traffic.</p></div></div>
+              @if (itineraryOptions().length > 1) {
+                <!-- One itinerary per length the admin added (and the fixed departures' main one). -->
+                <div class="itnsw" role="tablist" aria-label="Trip length">
+                  @for (o of itineraryOptions(); track o.key) {
+                    <button type="button" role="tab" class="itnsw-opt" [class.on]="o.key === shownItinerary().key" [attr.aria-selected]="o.key === shownItinerary().key" (click)="selectItinerary(o.key)">{{ o.label }}</button>
+                  }
+                </div>
+              }
               <!-- Day strip: each tab shows the day and its title; with many days it scrolls, with ‹ › and faded edges. -->
               <div class="dayrail" [class.fade-l]="dayRailPrev()" [class.fade-r]="dayRailNext()">
                 @if (dayRailPrev()) {
@@ -197,9 +219,9 @@
                   </button>
                 }
                 <div class="daytabs" #dayTabsEl role="tablist" aria-label="Itinerary days" (scroll)="updateDayRail()">
-                  @for (d of t.itineraryDays; track d.itineraryDayId; let i = $index) {
-                    <button #dayTab type="button" role="tab" class="daytab" [id]="'daytab-' + i" [attr.aria-controls]="'daypanel-' + i" [class.on]="i === selectedDayIndex()" [class.done]="i < selectedDayIndex()"
-                      [attr.aria-selected]="i === selectedDayIndex()" (click)="selectDay(i)">
+                  @for (d of shownDays(); track d.itineraryDayId; let i = $index) {
+                    <button #dayTab type="button" role="tab" class="daytab" [id]="'daytab-' + i" [attr.aria-controls]="'daypanel-' + i" [class.on]="isDayOnPage(i)" [class.done]="i < dayPageStart()"
+                      [attr.aria-selected]="isDayOnPage(i)" (click)="selectDay(i)">
                       <span class="daytab-n">Day {{ d.dayNumber }}</span>
                       <span class="daytab-t">{{ d.title }}</span>
                     </button>
@@ -212,20 +234,20 @@
                 }
               </div>
 
-              <!-- Every day is in the page (Google and screen readers get the whole itinerary); only the
-                   selected one is shown, like any tab set. -->
-              @for (day of t.itineraryDays; track day.itineraryDayId; let di = $index) {
-                <div class="tdday" role="tabpanel" [id]="'daypanel-' + di" [attr.aria-labelledby]="'daytab-' + di" [hidden]="di !== selectedDayIndex()">
+              <!-- Every day is in the page (Google and screen readers get the whole itinerary); two days
+                   are shown at a time, one under the other (Day 1 + 2, then Day 3 + 4, …). -->
+              @for (day of shownDays(); track day.itineraryDayId; let di = $index) {
+                <div class="tdday" role="tabpanel" [id]="'daypanel-' + di" [attr.aria-labelledby]="'daytab-' + di" [hidden]="!isDayOnPage(di)">
                   <div class="tdday-head">
                     <span class="tdday-n">Day {{ day.dayNumber }}</span>
                     <h3 class="tdday-title">{{ day.title }}</h3>
-                    @if (t.itineraryDays.length > 1) {
-                      <span class="tdday-of">{{ di + 1 }} of {{ t.itineraryDays.length }}</span>
+                    @if (shownDays().length > 1) {
+                      <span class="tdday-of">{{ di + 1 }} of {{ shownDays().length }}</span>
                     }
                   </div>
-                  @if (t.itineraryDays.length > 1) {
+                  @if (shownDays().length > 1) {
                     <div class="tdday-progress" aria-hidden="true">
-                      <span [style.width.%]="((di + 1) / t.itineraryDays.length) * 100"></span>
+                      <span [style.width.%]="((di + 1) / shownDays().length) * 100"></span>
                     </div>
                   }
                   @if (day.description) {
@@ -256,27 +278,27 @@
                       }
                     </ol>
                   }
-
-                  <!-- Step through the days without scrolling back up to the tabs. -->
-                  @if (t.itineraryDays.length > 1) {
-                    @let prevDay = t.itineraryDays[di - 1];
-                    @let nextDay = t.itineraryDays[di + 1];
-                    <nav class="tdday-nav" aria-label="Previous and next day">
-                      @if (prevDay) {
-                        <button type="button" class="tdday-step prev" (click)="stepDay(-1)">
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
-                          <span><small>Day {{ prevDay.dayNumber }}</small><b>{{ prevDay.title }}</b></span>
-                        </button>
-                      } @else { <span></span> }
-                      @if (nextDay) {
-                        <button type="button" class="tdday-step next" (click)="stepDay(1)">
-                          <span><small>Next · Day {{ nextDay.dayNumber }}</small><b>{{ nextDay.title }}</b></span>
-                          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg>
-                        </button>
-                      }
-                    </nav>
-                  }
                 </div>
+              }
+
+              <!-- Step through the days two at a time without scrolling back up to the tabs. -->
+              @if (shownDays().length > daysPerPage) {
+                @let prevLabel = dayPageLabel(dayPageStart() - daysPerPage);
+                @let nextLabel = dayPageLabel(dayPageStart() + daysPerPage);
+                <nav class="tdday-nav" aria-label="Previous and next days">
+                  @if (prevLabel) {
+                    <button type="button" class="tdday-step prev" (click)="stepDay(-1)">
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"></path></svg>
+                      <span><small>{{ prevLabel }}</small><b>{{ dayPageTitles(dayPageStart() - daysPerPage) }}</b></span>
+                    </button>
+                  } @else { <span></span> }
+                  @if (nextLabel) {
+                    <button type="button" class="tdday-step next" (click)="stepDay(1)">
+                      <span><small>Next · {{ nextLabel }}</small><b>{{ dayPageTitles(dayPageStart() + daysPerPage) }}</b></span>
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg>
+                    </button>
+                  }
+                </nav>
               }
             </section>
           }
@@ -570,6 +592,20 @@
               </div>
               <ng-container [ngTemplateOutlet]="departureList" [ngTemplateOutletContext]="{ openOnPick: true }"></ng-container>
 
+              @if (customOffered()) {
+                <!-- Next to the fixed departures: the group picks its own start date and length. -->
+                <button type="button" class="cdteaser" (click)="openCustomBooking()">
+                  <span class="cdteaser-ic" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18M12 14v4M10 16h4"></path></svg>
+                  </span>
+                  <span class="cdteaser-txt">
+                    <b>Choose your own dates</b>
+                    <small>Personalized private trip@if (customFromPrice()) { · from ₹{{ customFromPrice() | number:'1.0-0' }}/person }</small>
+                  </span>
+                  <svg class="cdteaser-go" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"></path></svg>
+                </button>
+              }
+
               @if (selectedSlot()) {
                 <div class="hr"></div>
                 <div class="bp-info">
@@ -618,9 +654,9 @@
                 <a class="btn sm ghost iconbtn" [href]="'tel:' + contact()?.phone" aria-label="Call now">
                   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M22 16.9v3a2 2 0 0 1-2.2 2 19.8 19.8 0 0 1-8.6-3.1 19.5 19.5 0 0 1-6-6 19.8 19.8 0 0 1-3.1-8.6A2 2 0 0 1 4.1 2h3a2 2 0 0 1 2 1.7c.1.9.3 1.8.6 2.7a2 2 0 0 1-.5 2.1L7.9 9.9a16 16 0 0 0 6 6l1.4-1.4a2 2 0 0 1 2.1-.5c.9.3 1.8.5 2.7.6a2 2 0 0 1 1.9 2.3z"></path></svg>
                 </a>
-                <a class="btn sm iconbtn" [href]="'https://wa.me/' + contact()?.whatsAppNumber" target="_blank" aria-label="Chat on WhatsApp">
+                <button type="button" class="btn sm iconbtn" (click)="openWhatsApp()" aria-label="Chat on WhatsApp about this trip">
                   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a7.5 7.5 0 0 1-11.2 6.5L4 19l1.1-4.2A7.5 7.5 0 1 1 21 11.5z"></path></svg>
-                </a>
+                </button>
               </div>
             </div>
           }
@@ -632,6 +668,12 @@
       <div class="stickycta">
         <div class="price"><b>₹{{ perSeatAdvance }}</b><small>per seat · {{ slot.startDate | date:'d MMM' }}</small></div>
         <button class="btn" [disabled]="submitting()" (click)="openBookingModal()">CONTINUE</button>
+      </div>
+    } @else if (!paymentConfirmed() && customOffered()) {
+      <!-- No fixed departure open: the group can still pick its own dates. -->
+      <div class="stickycta">
+        <div class="price"><b>Your own dates</b><small>Private trip@if (customFromPrice()) { · from ₹{{ customFromPrice() | number:'1.0-0' }}/person }</small></div>
+        <button class="btn" [disabled]="submitting()" (click)="openCustomBooking()">CHOOSE DATES</button>
       </div>
     }
 
@@ -661,6 +703,43 @@
       </div>
     }
 
+    @if (waOpen()) {
+      <!-- WhatsApp about this trip: the dates and the number of persons go in the message. -->
+      <div class="modal-backdrop" (click)="waOpen.set(false)">
+        <div class="modal wamodal" role="dialog" aria-modal="true" aria-labelledby="waTitle" (click)="$event.stopPropagation()">
+          <button type="button" class="wa-close" (click)="waOpen.set(false)" aria-label="Close">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"></path></svg>
+          </button>
+          <h4 id="waTitle" class="bktitle">Chat on WhatsApp</h4>
+          <p class="note bksub">We'll message about <b>{{ t.title }}</b> with your dates and group size.</p>
+
+          <label class="cdlbl" for="waDates">Dates</label>
+          <select id="waDates" class="inp" [(ngModel)]="waDates">
+            @for (s of upcomingSlots(); track s.tripDateSlotId) {
+              @if (!s.isSoldOut && !s.isBookingClosed) {
+                <option [value]="'slot:' + s.tripDateSlotId">{{ s.startDate | date:'EEE, d MMM' }} → {{ s.endDate | date:'d MMM' }} · {{ shortLength(slotLength(s).nights) }} · ₹{{ s.pricePerPerson | number:'1.0-0' }}</option>
+              }
+            }
+            @if (customOffered()) { <option value="custom">My own dates (private group)</option> }
+            <option value="undecided">Not decided yet</option>
+          </select>
+
+          <div class="cdlbl">Number of persons</div>
+          <div class="wapersons">
+            <app-seat-selector label="persons" [value]="waPersons" (valueChange)="waPersons = $event" [min]="1" [max]="30"></app-seat-selector>
+            <span class="note">{{ waPersons }} {{ waPersons === 1 ? 'person' : 'persons' }}</span>
+          </div>
+
+          <div class="bkactions">
+            <button type="button" class="btn block wa-go" (click)="sendWhatsApp()">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2z"></path></svg>
+              Open WhatsApp
+            </button>
+          </div>
+        </div>
+      </div>
+    }
+
     @if (photoViewer(); as v) {
       <div class="modal-backdrop" (click)="closePhotos()">
         <div class="modal pvmodal" role="dialog" aria-modal="true" [attr.aria-label]="v.title" (click)="$event.stopPropagation()">
@@ -676,6 +755,36 @@
         </div>
       </div>
     }
+
+    <!-- Rooms allotted for the chosen group — shared by the fixed-departure and custom-dates Seats steps. -->
+    <ng-template #roomsBlock>
+            @if (t.inclusions.stay) {
+              <div class="bkrooms">
+                <div class="bkrooms-head">
+                  <span class="bkrooms-ic" aria-hidden="true">
+                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8"></path><path d="M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4"></path><path d="M12 4v6"></path><path d="M2 18h20"></path></svg>
+                  </span>
+                  <div><small>Rooms allotted</small><b>{{ roomsAllotted() }} {{ roomsAllotted() === 1 ? 'Room' : 'Rooms' }}</b></div>
+                  <span class="bkrooms-tag">For {{ seats() }} {{ seats() === 1 ? 'traveller' : 'travellers' }}</span>
+                </div>
+                <div class="bkrooms-grid">
+                  @for (room of roomPlan(); track $index) {
+                    @let guests = room.guests;
+                    <div class="bkroom">
+                      <span class="bkroom-no">Room {{ $index + 1 }}</span>
+                      <span class="bkroom-guests" aria-hidden="true">
+                        @for (g of room.icons; track g) {
+                          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="7" r="4"></circle><path d="M4 21v-1a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v1z"></path></svg>
+                        }
+                      </span>
+                      <small>{{ guests }} {{ guests === 1 ? 'guest' : 'guests' }}</small>
+                    </div>
+                  }
+                </div>
+                <p class="bkrooms-note">Rooms are shared — one room for every two travellers, with an odd traveller joining a shared room.</p>
+              </div>
+            }
+    </ng-template>
 
     <!-- Departure picker: shown in the sidebar and again in the booking popup ("Confirm your date").
          In the sidebar a tap picks the date and opens the booking popup on it; in the popup it just picks. -->
@@ -712,16 +821,18 @@
                     </span>
                     <span class="depradio" aria-hidden="true"></span>
                     <span class="depdate">
-                      <small>{{ s.startDate | date:'EEEE' }}</small>
+                      <small>{{ s.startDate | date:'EEEE' }}@if (s.overnightTravel) { · night }</small>
                       <b>{{ s.startDate | date:'d MMM y' }}</b>
                     </span>
                     <span class="deparrow" aria-hidden="true">
                       <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"></path></svg>
                     </span>
                     <span class="depdate">
-                      <small>{{ s.endDate | date:'EEEE' }}</small>
+                      <small>{{ s.endDate | date:'EEEE' }}@if (s.overnightTravel) { · morning }</small>
                       <b>{{ s.endDate | date:'d MMM y' }}</b>
                     </span>
+                    @let len = slotLength(s);
+                    <span class="depmeta">{{ shortLength(len.nights) }}@if (s.overnightTravel) { + overnight travel } · <b>₹{{ s.pricePerPerson | number:'1.0-0' }}</b>/person</span>
                   </button>
                 }
                 @if (!showAllSlots() && monthSlots().length > visibleSlots().length) {
@@ -745,6 +856,9 @@
               <span class="k">Booking ID</span><b>{{ confirmedBooking()!.bookingReference }}</b>
               <span class="k">Trip</span><b>{{ confirmedBooking()!.tripTitle }}</b>
               <span class="k">Date</span><b>{{ confirmedBooking()!.startDate | date:'d MMM y' }} → {{ confirmedBooking()!.endDate | date:'d MMM y' }}</b>
+              @if (confirmedBooking()!.custom; as c) {
+                <span class="k">Type</span><b>Custom dates · {{ c.durationLabel }}</b>
+              }
               <span class="k">Seats</span><b>{{ confirmedBooking()!.numberOfSeats }}</b>
               <span class="k">Paid now</span><b>₹{{ confirmedBooking()!.advanceAmount | number:'1.0-0' }}</b>
               <span class="k">Status</span><span><span class="badge ok">Confirmed</span></span>
@@ -808,6 +922,9 @@
               }
             </div>
             <div class="bksum-facts">
+              @if (b.isCustom && b.custom) {
+                <span class="cdtag">Custom dates · {{ b.custom.durationLabel }}</span>
+              }
               <span>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"></path><circle cx="9" cy="7" r="4"></circle><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"></path></svg>
                 {{ b.numberOfSeats }} {{ b.numberOfSeats === 1 ? 'traveller' : 'travellers' }}
@@ -852,13 +969,132 @@
           }
 
           @if (bookingStep() === 'date') {
-            <h4 class="bktitle">Confirm your travel date</h4>
-            <p class="note bksub">Keep the departure you picked, or choose another date below.</p>
-            <div class="bkdeps">
-              <ng-container [ngTemplateOutlet]="departureList"></ng-container>
+            @if (customOffered()) {
+              <!-- Fixed group departures, or the group's own dates (only when the trip offers custom dates). -->
+              <div class="cdmode" role="tablist" aria-label="How would you like to travel?">
+                <button type="button" role="tab" class="cdmode-opt" [class.on]="bookingMode() === 'fixed'" [attr.aria-selected]="bookingMode() === 'fixed'" (click)="chooseBookingMode('fixed')">
+                  <b>Group trips</b><small>Join others on set dates</small>
+                </button>
+                <button type="button" role="tab" class="cdmode-opt" [class.on]="bookingMode() === 'custom'" [attr.aria-selected]="bookingMode() === 'custom'" (click)="chooseBookingMode('custom')">
+                  <b>Your own dates</b><small>Personalized private trip</small>
+                </button>
+              </div>
+            }
+
+            @if (bookingMode() === 'custom' && customOptions(); as o) {
+              <h4 class="bktitle">Choose your own dates</h4>
+              <p class="note bksub">A private trip for your group, departing from Bhubaneswar.</p>
+
+              <div class="cdlbl" id="cdLenLbl">Trip length</div>
+              <div class="cddurs" role="radiogroup" aria-labelledby="cdLenLbl">
+                @for (d of o.durations; track d.nights) {
+                  <button type="button" role="radio" class="cddur" [class.on]="d.nights === customNights()" [attr.aria-checked]="d.nights === customNights()" (click)="customNights.set(d.nights)">
+                    <b>{{ d.nights }} {{ d.nights === 1 ? 'Night' : 'Nights' }}</b>
+                    <small>{{ d.days }} Days</small>
+                  </button>
+                }
+              </div>
+
+              <!-- Same calendar box as the home page search card. -->
+              <div class="cdlbl">{{ customOvernight() ? 'Departure night (from Bhubaneswar)' : 'Start date' }}</div>
+              <div class="hx-datebox cdstart">
+                <app-date-picker [value]="customStart()" (valueChange)="customStart.set($event)" placeholder="Choose start date"
+                  [min]="o.earliestStartDate" [max]="o.latestStartDate" [focusOnOpen]="true"></app-date-picker>
+                <svg class="hx-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+              </div>
+              <p class="cdhint">Earliest {{ o.earliestStartDate | date:'EEE, d MMM' }} — at least {{ o.minLeadDays }} days from today.</p>
+
+              @if (customStartError()) {
+                <div class="errorbox">{{ customStartError() }}</div>
+              } @else if (customEnd()) {
+                <div class="bkdate">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18"></path></svg>
+                  @if (customOvernight()) {
+                    <div>
+                      <small>Your trip · {{ customDuration()?.label }} · overnight travel both ways</small>
+                      <b>Leave {{ customStart() | date:'EEE, d MMM' }} night → back {{ customEnd() | date:'EEE, d MMM' }} morning</b>
+                      <small>Trip days {{ customTripDays()!.first | date:'EEE, d MMM' }} – {{ customTripDays()!.last | date:'EEE, d MMM' }}</small>
+                    </div>
+                  } @else {
+                    <div><small>Your trip · {{ customDuration()?.label }} · from Bhubaneswar</small><b>{{ customStart() | date:'EEE, d MMM' }} – {{ customEnd() | date:'EEE, d MMM y' }}</b></div>
+                  }
+                </div>
+              }
+
+              <div class="bkactions">
+                <button type="button" class="btn block" [disabled]="!customDatesReady()" (click)="confirmDate()">
+                  Continue
+                </button>
+              </div>
+            } @else {
+              <h4 class="bktitle">Confirm your travel date</h4>
+              <p class="note bksub">Keep the departure you picked, or choose another date below.</p>
+              <div class="bkdeps">
+                <ng-container [ngTemplateOutlet]="departureList"></ng-container>
+              </div>
+              <div class="bkactions">
+                <button type="button" class="btn block" [disabled]="!selectedSlot()" (click)="confirmDate()">
+                  Continue
+                </button>
+              </div>
+            }
+          } @else if (bookingStep() === 'seats' && bookingMode() === 'custom') {
+            <h4 class="bktitle">Who's travelling?</h4>
+            <p class="note bksub">A personalized private trip — the package price is shared equally by your group.</p>
+
+            <div class="bkdate">
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18"></path></svg>
+              @if (customOvernight()) {
+                <div><small>Your dates · {{ customDuration()?.label }} · overnight travel</small><b>Leave {{ customStart() | date:'EEE, d MMM' }} night → back {{ customEnd() | date:'EEE, d MMM' }} morning</b></div>
+              } @else {
+                <div><small>Your dates · {{ customDuration()?.label }}</small><b>{{ customStart() | date:'EEE, d MMM' }} – {{ customEnd() | date:'EEE, d MMM y' }}</b></div>
+              }
+              <button type="button" class="bklink" (click)="backToDate()">Change</button>
             </div>
-            <div class="bkactions">
-              <button type="button" class="btn block" [disabled]="!selectedSlot()" (click)="confirmDate()">
+
+            <div class="bkgender">
+              <div class="bkgender-row">
+                <span class="bkgender-ic" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="6" r="4"></circle><path d="M5 22v-6a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v6z"></path></svg>
+                </span>
+                <div><b>Gents</b><small>In your group</small></div>
+                <app-seat-selector label="gents" [(value)]="gents" [min]="0" [max]="customMaxPersons() - ladies()"></app-seat-selector>
+              </div>
+              <div class="bkgender-row lady">
+                <span class="bkgender-ic" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="6" r="4"></circle><path d="M12 11l-7 11h14z"></path></svg>
+                </span>
+                <div><b>Ladies</b><small>In your group</small></div>
+                <app-seat-selector label="ladies" [(value)]="ladies" [min]="0" [max]="customMaxPersons() - gents()"></app-seat-selector>
+              </div>
+              <p class="bkgender-note">
+                <b>{{ seats() }} {{ seats() === 1 ? 'traveller' : 'travellers' }}</b>
+              </p>
+            </div>
+
+            <ng-container [ngTemplateOutlet]="roomsBlock"></ng-container>
+
+            <!-- Live summary; the API works the price out again from the stored package prices. -->
+            @if (customQuote(); as q) {
+              <div class="bkprice cdprice" aria-live="polite">
+                <div><span>{{ q.band.minPersons }}–{{ q.band.maxPersons }} person package</span><b>₹{{ q.packageTotal | number:'1.0-0' }}</b></div>
+                <div><span>Per person · shared by {{ q.persons }}</span><b>₹{{ q.perPerson | number:'1.0-0' }}</b></div>
+                <div><span>Total (₹{{ q.perPerson | number:'1.0-0' }} × {{ q.persons }})</span><b>₹{{ q.total | number:'1.0-0' }}</b></div>
+                <div><span>{{ customOvernight() ? 'Back in Bhubaneswar (morning)' : 'Return date' }}</span><b>{{ customEnd() | date:'EEE, d MMM y' }}</b></div>
+                <div class="bkprice-now"><span>Pay now to confirm (₹{{ customOptions()!.advancePerPerson | number:'1.0-0' }} × {{ q.persons }})</span><b>₹{{ q.payNow | number:'1.0-0' }}</b></div>
+                <div><span>Balance before the trip</span><b>₹{{ q.balance | number:'1.0-0' }}</b></div>
+              </div>
+            } @else if (customQuoteError()) {
+              <div class="errorbox" role="alert">{{ customQuoteError() }}</div>
+            }
+
+            <p class="lm-terms bkterms">
+              By continuing, you agree to Ghumo Odisha's <a href="/terms" (click)="$event.preventDefault(); termsDialog.open()">Terms &amp; Conditions</a>.
+            </p>
+
+            <div class="bkactions two">
+              <button type="button" class="btn ghost" (click)="backToDate()">Back</button>
+              <button type="button" class="btn" [disabled]="!customQuote()" (click)="confirmSeats()">
                 Continue
               </button>
             </div>
@@ -868,7 +1104,11 @@
 
             <div class="bkdate">
               <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"></rect><path d="M16 2v4M8 2v4M3 10h18"></path></svg>
-              <div><small>Travel date</small><b>{{ slot.startDate | date:'EEE, d MMM' }} – {{ slot.endDate | date:'EEE, d MMM y' }}</b></div>
+              @if (slot.overnightTravel) {
+                <div><small>Travel date · overnight travel both ways</small><b>Leave {{ slot.startDate | date:'EEE, d MMM' }} night → back {{ slot.endDate | date:'EEE, d MMM' }} morning</b></div>
+              } @else {
+                <div><small>Travel date</small><b>{{ slot.startDate | date:'EEE, d MMM' }} – {{ slot.endDate | date:'EEE, d MMM y' }}</b></div>
+              }
               <button type="button" class="bklink" (click)="backToDate()">Change</button>
             </div>
 
@@ -899,32 +1139,7 @@
               </p>
             </div>
 
-            @if (t.inclusions.stay) {
-              <div class="bkrooms">
-                <div class="bkrooms-head">
-                  <span class="bkrooms-ic" aria-hidden="true">
-                    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 20v-8a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v8"></path><path d="M4 10V6a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v4"></path><path d="M12 4v6"></path><path d="M2 18h20"></path></svg>
-                  </span>
-                  <div><small>Rooms allotted</small><b>{{ roomsAllotted() }} {{ roomsAllotted() === 1 ? 'Room' : 'Rooms' }}</b></div>
-                  <span class="bkrooms-tag">For {{ seats() }} {{ seats() === 1 ? 'traveller' : 'travellers' }}</span>
-                </div>
-                <div class="bkrooms-grid">
-                  @for (room of roomPlan(); track $index) {
-                    @let guests = room.guests;
-                    <div class="bkroom">
-                      <span class="bkroom-no">Room {{ $index + 1 }}</span>
-                      <span class="bkroom-guests" aria-hidden="true">
-                        @for (g of room.icons; track g) {
-                          <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="12" cy="7" r="4"></circle><path d="M4 21v-1a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v1z"></path></svg>
-                        }
-                      </span>
-                      <small>{{ guests }} {{ guests === 1 ? 'guest' : 'guests' }}</small>
-                    </div>
-                  }
-                </div>
-                <p class="bkrooms-note">Rooms are shared — one room for every two travellers, with an odd traveller joining a shared room.</p>
-              </div>
-            }
+            <ng-container [ngTemplateOutlet]="roomsBlock"></ng-container>
 
             <div class="bkprice">
               <div><span>₹{{ pricePerPerson() | number:'1.0-0' }} × {{ seats() }} {{ seats() === 1 ? 'traveller' : 'travellers' }}</span><b>₹{{ totalAmount() | number:'1.0-0' }}</b></div>

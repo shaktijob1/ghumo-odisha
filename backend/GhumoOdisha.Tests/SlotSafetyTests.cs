@@ -143,7 +143,7 @@ public class SlotSafetyTests
     }
 
     [Fact]
-    public async Task CreatePaymentOrder_ChargesExactly99PerSeat_ComputedServerSide()
+    public async Task CreatePaymentOrder_ChargesExactlyTheBookingAmountPerSeat_ComputedServerSide()
     {
         await using var db = TestDb.CreateContext();
         var (trip, slot) = await SeedTripAndSlotAsync(db);
@@ -155,7 +155,7 @@ public class SlotSafetyTests
         var request = await bookingService.RequestBookingAsync(customer.CustomerId, new CreateBookingRequest(trip.TripId, slot.TripDateSlotId, 4, null, AgreedToTerms: true));
         var order = await paymentService.CreateOrderAsync(customer.CustomerId, request.Booking.BookingId, BookingPaymentPlan.Partial, null);
 
-        Assert.Equal(99L * 4 * 100, order.AmountPaise);
+        Assert.Equal(499L * 4 * 100, order.AmountPaise);
     }
 
     [Fact]

@@ -7,14 +7,7 @@ import { AdminCrmService } from '../../../../core/services/admin-crm.service';
 import { AdminTripService } from '../../../../core/services/admin-trip.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { AdminTripListItem } from '../../../../core/models/trip.model';
-import {
-  CrmAdminUser,
-  CrmChannel,
-  CrmChannelLabels,
-  CrmCommunication,
-  CrmMessageStatus,
-  CrmMessageStatusLabels,
-} from '../../../../core/models/crm.model';
+import { CrmAdminUser, CrmChannel, CrmChannelLabels, CrmCommunication, CrmMessageStatus, CrmMessageStatusLabels, CrmTripOption } from '../../../../core/models/crm.model';
 import { StatePanelComponent } from '../../../../shared/components/state-panel.component';
 import { apiErrorMessage } from '../../../../shared/utils/api-error';
 import { formatPhone } from '../crm-utils';
@@ -66,7 +59,7 @@ export class CrmCommunicationsComponent implements OnInit, OnDestroy {
   readonly items = signal<CrmCommunication[]>([]);
   readonly total = signal(0);
   readonly admins = signal<CrmAdminUser[]>([]);
-  readonly trips = signal<AdminTripListItem[]>([]);
+  readonly trips = signal<CrmTripOption[]>([]);
   readonly expanded = signal<number | null>(null);
   readonly busy = signal<number | null>(null);
 
@@ -98,7 +91,7 @@ export class CrmCommunicationsComponent implements OnInit, OnDestroy {
     this.from = q.get('from') ?? '';
     this.to = q.get('to') ?? '';
     this.crm.admins().subscribe({ next: (a) => this.admins.set(a), error: () => undefined });
-    this.tripService.getTrips(1, 100).subscribe({ next: (r) => this.trips.set(r.items), error: () => undefined });
+    this.crm.lookupTrips().subscribe({ next: (r) => this.trips.set(r), error: () => undefined });
     this.searchChanges.pipe(debounceTime(300)).subscribe(() => this.apply());
     this.load();
   }

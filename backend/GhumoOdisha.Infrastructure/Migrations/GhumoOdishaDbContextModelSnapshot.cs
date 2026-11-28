@@ -109,6 +109,9 @@ namespace GhumoOdisha.Infrastructure.Migrations
                         .HasMaxLength(200)
                         .HasColumnType("varchar(200)");
 
+                    b.Property<bool>("IsDisabled")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<DateTime?>("LastLoginAt")
                         .HasColumnType("datetime(6)");
 
@@ -339,6 +342,24 @@ namespace GhumoOdisha.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<int?>("CustomBandMaxPersons")
+                        .HasColumnType("int");
+
+                    b.Property<int?>("CustomBandMinPersons")
+                        .HasColumnType("int");
+
+                    b.Property<DateOnly?>("CustomEndDate")
+                        .HasColumnType("date");
+
+                    b.Property<int?>("CustomNights")
+                        .HasColumnType("int");
+
+                    b.Property<decimal?>("CustomPackageTotal")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<DateOnly?>("CustomStartDate")
+                        .HasColumnType("date");
+
                     b.Property<int>("CustomerId")
                         .HasColumnType("int");
 
@@ -350,6 +371,9 @@ namespace GhumoOdisha.Infrastructure.Migrations
 
                     b.Property<int?>("FemaleCount")
                         .HasColumnType("int");
+
+                    b.Property<bool>("IsCustom")
+                        .HasColumnType("tinyint(1)");
 
                     b.Property<DateTime?>("LastPaymentReminderAt")
                         .HasColumnType("datetime(6)");
@@ -408,6 +432,9 @@ namespace GhumoOdisha.Infrastructure.Migrations
                     b.Property<DateTime>("RequestedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<int?>("RoomsOverride")
+                        .HasColumnType("int");
+
                     b.Property<decimal>("TotalAmount")
                         .HasColumnType("decimal(10,2)");
 
@@ -440,11 +467,15 @@ namespace GhumoOdisha.Infrastructure.Migrations
                     b.HasIndex("CustomerId", "ClientRequestId")
                         .IsUnique();
 
+                    b.HasIndex("IsCustom", "CustomStartDate");
+
                     b.HasIndex("TripDateSlotId", "BookingStatus");
 
                     b.ToTable("Bookings", null, t =>
                         {
                             t.HasCheckConstraint("CK_Booking_AdvanceAmount_NonNegative", "AdvanceAmount >= 0");
+
+                            t.HasCheckConstraint("CK_Booking_CustomDates", "IsCustom = 0 OR (CustomStartDate IS NOT NULL AND CustomEndDate IS NOT NULL AND CustomNights IS NOT NULL AND TripDateSlotId IS NULL)");
 
                             t.HasCheckConstraint("CK_Booking_GenderCounts", "COALESCE(MaleCount, 0) + COALESCE(FemaleCount, 0) <= NumberOfSeats");
 
@@ -2307,6 +2338,9 @@ namespace GhumoOdisha.Infrastructure.Migrations
                     b.Property<int>("DisplayOrder")
                         .HasColumnType("int");
 
+                    b.Property<int?>("Nights")
+                        .HasColumnType("int");
+
                     b.Property<string>("Title")
                         .IsRequired()
                         .HasMaxLength(200)
@@ -2465,6 +2499,92 @@ namespace GhumoOdisha.Infrastructure.Migrations
                     b.HasIndex("TripId", "DisplayOrder");
 
                     b.ToTable("PickupPoints", (string)null);
+                });
+
+            modelBuilder.Entity("GhumoOdisha.Domain.Entities.PushNotification", b =>
+                {
+                    b.Property<int>("PushNotificationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("PushNotificationId"));
+
+                    b.Property<string>("Body")
+                        .IsRequired()
+                        .HasMaxLength(250)
+                        .HasColumnType("varchar(250)");
+
+                    b.Property<int>("Delivered")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Failed")
+                        .HasColumnType("int");
+
+                    b.Property<int>("Recipients")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("SentAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("SentByAdminUserId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Title")
+                        .IsRequired()
+                        .HasMaxLength(80)
+                        .HasColumnType("varchar(80)");
+
+                    b.Property<string>("Url")
+                        .HasMaxLength(300)
+                        .HasColumnType("varchar(300)");
+
+                    b.HasKey("PushNotificationId");
+
+                    b.HasIndex("SentAt");
+
+                    b.ToTable("PushNotifications", (string)null);
+                });
+
+            modelBuilder.Entity("GhumoOdisha.Domain.Entities.PushSubscription", b =>
+                {
+                    b.Property<int>("PushSubscriptionId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("PushSubscriptionId"));
+
+                    b.Property<string>("Auth")
+                        .IsRequired()
+                        .HasMaxLength(100)
+                        .HasColumnType("varchar(100)");
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int?>("CustomerId")
+                        .HasColumnType("int");
+
+                    b.Property<string>("Endpoint")
+                        .IsRequired()
+                        .HasMaxLength(700)
+                        .HasColumnType("varchar(700)");
+
+                    b.Property<DateTime?>("LastSentAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<string>("P256dh")
+                        .IsRequired()
+                        .HasMaxLength(200)
+                        .HasColumnType("varchar(200)");
+
+                    b.HasKey("PushSubscriptionId");
+
+                    b.HasIndex("CustomerId");
+
+                    b.HasIndex("Endpoint")
+                        .IsUnique();
+
+                    b.ToTable("PushSubscriptions", (string)null);
                 });
 
             modelBuilder.Entity("GhumoOdisha.Domain.Entities.RoomPhoto", b =>
@@ -2690,6 +2810,9 @@ namespace GhumoOdisha.Infrastructure.Migrations
                     b.Property<DateTime>("CreatedAt")
                         .HasColumnType("datetime(6)");
 
+                    b.Property<bool>("CustomDatesOvernightTravel")
+                        .HasColumnType("tinyint(1)");
+
                     b.Property<string>("Description")
                         .IsRequired()
                         .HasColumnType("text");
@@ -2762,6 +2885,69 @@ namespace GhumoOdisha.Infrastructure.Migrations
                         });
                 });
 
+            modelBuilder.Entity("GhumoOdisha.Domain.Entities.TripCustomDuration", b =>
+                {
+                    b.Property<int>("TripCustomDurationId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("TripCustomDurationId"));
+
+                    b.Property<DateTime>("CreatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.Property<int>("Nights")
+                        .HasColumnType("int");
+
+                    b.Property<int>("TripId")
+                        .HasColumnType("int");
+
+                    b.Property<DateTime>("UpdatedAt")
+                        .HasColumnType("datetime(6)");
+
+                    b.HasKey("TripCustomDurationId");
+
+                    b.HasIndex("TripId", "Nights")
+                        .IsUnique();
+
+                    b.ToTable("TripCustomDurations", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TripCustomDuration_Nights", "Nights BETWEEN 1 AND 30");
+                        });
+                });
+
+            modelBuilder.Entity("GhumoOdisha.Domain.Entities.TripCustomPriceBand", b =>
+                {
+                    b.Property<int>("TripCustomPriceBandId")
+                        .ValueGeneratedOnAdd()
+                        .HasColumnType("int");
+
+                    MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("TripCustomPriceBandId"));
+
+                    b.Property<int>("MaxPersons")
+                        .HasColumnType("int");
+
+                    b.Property<int>("MinPersons")
+                        .HasColumnType("int");
+
+                    b.Property<decimal>("TotalPrice")
+                        .HasColumnType("decimal(10,2)");
+
+                    b.Property<int>("TripCustomDurationId")
+                        .HasColumnType("int");
+
+                    b.HasKey("TripCustomPriceBandId");
+
+                    b.HasIndex("TripCustomDurationId", "MinPersons");
+
+                    b.ToTable("TripCustomPriceBands", null, t =>
+                        {
+                            t.HasCheckConstraint("CK_TripCustomPriceBand_Persons", "MinPersons >= 1 AND MaxPersons >= MinPersons");
+
+                            t.HasCheckConstraint("CK_TripCustomPriceBand_TotalPrice", "TotalPrice > 0");
+                        });
+                });
+
             modelBuilder.Entity("GhumoOdisha.Domain.Entities.TripDateSlot", b =>
                 {
                     b.Property<int>("TripDateSlotId")
@@ -2787,6 +2973,9 @@ namespace GhumoOdisha.Infrastructure.Migrations
 
                     b.Property<int?>("MinimumBookedSeats")
                         .HasColumnType("int");
+
+                    b.Property<bool>("OvernightTravel")
+                        .HasColumnType("tinyint(1)");
 
                     b.Property<decimal?>("PricePerPerson")
                         .HasColumnType("decimal(10,2)");
@@ -3465,6 +3654,28 @@ namespace GhumoOdisha.Infrastructure.Migrations
                     b.Navigation("Customer");
                 });
 
+            modelBuilder.Entity("GhumoOdisha.Domain.Entities.TripCustomDuration", b =>
+                {
+                    b.HasOne("GhumoOdisha.Domain.Entities.Trip", "Trip")
+                        .WithMany("CustomDurations")
+                        .HasForeignKey("TripId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Trip");
+                });
+
+            modelBuilder.Entity("GhumoOdisha.Domain.Entities.TripCustomPriceBand", b =>
+                {
+                    b.HasOne("GhumoOdisha.Domain.Entities.TripCustomDuration", "Duration")
+                        .WithMany("PriceBands")
+                        .HasForeignKey("TripCustomDurationId")
+                        .OnDelete(DeleteBehavior.Cascade)
+                        .IsRequired();
+
+                    b.Navigation("Duration");
+                });
+
             modelBuilder.Entity("GhumoOdisha.Domain.Entities.TripDateSlot", b =>
                 {
                     b.HasOne("GhumoOdisha.Domain.Entities.Trip", "Trip")
@@ -3593,6 +3804,8 @@ namespace GhumoOdisha.Infrastructure.Migrations
                 {
                     b.Navigation("Bookings");
 
+                    b.Navigation("CustomDurations");
+
                     b.Navigation("ItineraryDays");
 
                     b.Navigation("PickupPoints");
@@ -3606,6 +3819,11 @@ namespace GhumoOdisha.Infrastructure.Migrations
                     b.Navigation("TripPhotos");
 
                     b.Navigation("VehiclePhotos");
+                });
+
+            modelBuilder.Entity("GhumoOdisha.Domain.Entities.TripCustomDuration", b =>
+                {
+                    b.Navigation("PriceBands");
                 });
 
             modelBuilder.Entity("GhumoOdisha.Domain.Entities.TripDateSlot", b =>

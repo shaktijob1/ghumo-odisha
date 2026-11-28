@@ -37,7 +37,7 @@ export class AdminLoginComponent {
     this.auth.login(username, password).subscribe({
       next: () => {
         this.submitting.set(false);
-        this.router.navigate(['/admin/dashboard']);
+        this.router.navigateByUrl(this.auth.homeUrl());
       },
       error: (err: HttpErrorResponse) => {
         this.submitting.set(false);

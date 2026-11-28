@@ -46,7 +46,7 @@
                 <td><a [routerLink]="['/admin/bookings', b.bookingId]"><b>{{ b.bookingReference }}</b></a></td>
                 <td>{{ b.customerName }}<div class="note">{{ b.customerPhone || "—" }}</div></td>
                 <td>{{ b.tripTitle }}</td>
-                <td>{{ b.startDate | date:'d MMM y' }}</td>
+                <td>{{ b.startDate | date:'d MMM y' }}@if (b.isCustom) { <div><span class="badge wait" title="Customer chose their own dates">Custom · {{ b.customNights }}N</span></div> }</td>
                 <td>{{ b.numberOfSeats }}</td>
                 <td>₹{{ b.totalAmount | number:'1.0-0' }}</td>
                 <td>₹{{ b.advanceAmount | number:'1.0-0' }}</td>

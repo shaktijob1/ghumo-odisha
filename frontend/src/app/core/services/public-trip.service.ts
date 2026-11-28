@@ -4,6 +4,7 @@ import { Observable, map } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse, PagedResult } from '../models/api-response.model';
 import { DateSlot, TripCategoryCount, TripDetail, TripSummary } from '../models/trip.model';
+import { CustomDateOptions } from '../models/custom-dates.model';
 
 @Injectable({ providedIn: 'root' })
 export class PublicTripService {
@@ -44,6 +45,11 @@ export class PublicTripService {
 
   getTrip(id: number): Observable<TripDetail> {
     return this.http.get<ApiResponse<TripDetail>>(`${environment.apiUrl}/trips/${id}`).pipe(map((r) => r.data!));
+  }
+
+  /** "Choose your own dates": lengths, group-size prices and the start-date window (no durations = not offered). */
+  getCustomDates(id: number): Observable<CustomDateOptions> {
+    return this.http.get<ApiResponse<CustomDateOptions>>(`${environment.apiUrl}/trips/${id}/custom-dates`).pipe(map((r) => r.data!));
   }
 
   getDateSlots(id: number): Observable<DateSlot[]> {

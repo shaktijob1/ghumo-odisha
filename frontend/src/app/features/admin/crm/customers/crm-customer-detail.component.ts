@@ -28,6 +28,7 @@ import { CrmWhatsAppDialogComponent } from '../shared/crm-whatsapp-dialog.compon
 import { CrmLogContactDialogComponent } from '../shared/crm-log-contact-dialog.component';
 import { CrmFollowUpAddDialogComponent, CrmFollowUpCompleteDialogComponent, CrmFollowUpRescheduleDialogComponent } from '../shared/crm-followup-dialogs.component';
 import { dueState, formatPhone } from '../crm-utils';
+import { AdminAuthService } from '../../../../core/services/admin-auth.service';
 
 /** One line in the profile's activity timeline: a contact or a stage change. */
 interface ActivityItem {
@@ -71,6 +72,8 @@ const BOOKING_STATUS_LABELS: Record<BookingStatus, string> = {
 })
 export class CrmCustomerDetailComponent implements OnInit {
   private readonly crm = inject(AdminCrmService);
+  /** CRM agents don't open admin booking pages — references show as plain text. */
+  readonly isCrmAgent = inject(AdminAuthService).isCrmAgent;
   private readonly toast = inject(ToastService);
   private readonly route = inject(ActivatedRoute);
 

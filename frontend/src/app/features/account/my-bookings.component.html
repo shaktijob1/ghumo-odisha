@@ -38,6 +38,7 @@
                 <span class="badge" [class]="bookingStatusBadgeClass(b.bookingStatus)">{{ BookingStatusLabels[b.bookingStatus] }}</span>
                 <span class="badge">{{ PaymentStatusLabels[b.paymentStatus] }}</span>
                 @if (!b.isOwner) { <span class="badge info" title="Ghumo Odisha added you as a traveller on this booking">Added by organizer</span> }
+                @if (b.custom; as c) { <span class="badge wait">Custom dates · {{ c.durationLabel }}</span> }
               </div>
               <div class="mut" style="font-size:12px;margin-bottom:9px">{{ b.bookingReference }} · {{ b.startDate | date:'d MMM y' }} → {{ b.endDate | date:'d MMM y' }} · {{ b.numberOfSeats }} seat(s)</div>
               <div class="money">
@@ -73,7 +74,12 @@
       <h4>{{ b.tripTitle }}</h4>
       <div class="kv">
         <span class="k">Booking ID</span><b>{{ b.bookingReference }}</b>
-        <span class="k">Starting from</span><b>{{ b.startDate | date:'EEE, d MMM y' }}</b>
+        @if (b.custom; as c) {
+          <span class="k">Booking type</span><b>Custom dates · {{ c.durationLabel }}</b>
+          <span class="k">Dates</span><b>{{ b.startDate | date:'EEE, d MMM' }} → {{ b.endDate | date:'EEE, d MMM y' }}</b>
+        } @else {
+          <span class="k">Starting from</span><b>{{ b.startDate | date:'EEE, d MMM y' }}</b>
+        }
         <span class="k">Seats</span><b>{{ b.numberOfSeats }}</b>
         <span class="k">Rooms</span><b>{{ b.roomsAllotted }}</b>
         @if (b.pickupPointLocation) {

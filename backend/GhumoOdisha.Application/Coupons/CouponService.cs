@@ -212,7 +212,7 @@ public class CouponService(IGhumoOdishaDbContext db) : ICouponService
             {
                 r.RedeemedAt,
                 TripTitle = r.Booking.Trip.Title,
-                TravelDate = r.Booking.TripDateSlot != null ? r.Booking.TripDateSlot.StartDate : r.Booking.RemovedSlotStartDate ?? default,
+                TravelDate = r.Booking.TripDateSlot != null ? r.Booking.TripDateSlot.StartDate : r.Booking.CustomStartDate ?? r.Booking.RemovedSlotStartDate ?? default,
                 r.NumberOfSeats,
                 r.CommissionAmount,
                 Counts = r.Booking.BookingStatus != BookingStatus.Cancelled && r.Booking.BookingStatus != BookingStatus.Rejected
@@ -277,7 +277,7 @@ public class CouponService(IGhumoOdishaDbContext db) : ICouponService
                 r.Customer.PhoneNumber,
                 r.IsNewCustomer,
                 r.Booking.Trip.Title,
-                r.Booking.TripDateSlot != null ? r.Booking.TripDateSlot.StartDate : r.Booking.RemovedSlotStartDate ?? default,
+                r.Booking.TripDateSlot != null ? r.Booking.TripDateSlot.StartDate : r.Booking.CustomStartDate ?? r.Booking.RemovedSlotStartDate ?? default,
                 r.NumberOfSeats,
                 r.Booking.TotalAmount,
                 r.DiscountAmount,

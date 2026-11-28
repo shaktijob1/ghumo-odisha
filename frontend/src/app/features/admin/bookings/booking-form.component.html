@@ -3,70 +3,137 @@
     <h2>Create booking</h2>
     <div class="sub">For customers who called or walked in and have already paid</div>
   </div>
-  <a class="btn sm ghost" routerLink="/admin/bookings">Cancel</a>
+  <a class="btn sm ghost" [routerLink]="cancelLink">Cancel</a>
 </div>
 
 <div class="formsec" style="max-width:720px">
   <h4>Customer</h4>
-  <div class="sub">Search an existing customer, or add a new one</div>
-
-  <div class="row" style="gap:8px;margin-bottom:14px">
-    <button class="btn sm" [class.ghost]="isNewCustomer" (click)="isNewCustomer = false">Existing customer</button>
-    <button class="btn sm" [class.ghost]="!isNewCustomer" (click)="isNewCustomer = true">New customer</button>
-  </div>
-
-  @if (!isNewCustomer) {
-    <div class="fld" style="position:relative">
-      <span class="lbl">Search by phone or name</span>
-      <input class="inp" [(ngModel)]="customerSearch" (ngModelChange)="onCustomerSearchChange()" placeholder="9876543210 or name" />
-      @if (customerResults().length > 0) {
-        <div class="card" style="position:absolute;z-index:5;width:100%;margin-top:4px;max-height:220px;overflow-y:auto">
-          @for (c of customerResults(); track c.customerId) {
-            <div class="row sp" style="padding:10px 12px;cursor:pointer;border-bottom:1px solid var(--line)" (click)="pickCustomer(c)">
-              <span>{{ c.name }}</span><span class="note">{{ c.phoneNumber || c.email }}</span>
-            </div>
-          }
-        </div>
-      }
-    </div>
-    @if (selectedCustomer) {
-      <div class="row" style="gap:8px"><span class="badge ok">Selected</span><span class="note">{{ selectedCustomer.tripCount }} previous trip(s)</span></div>
-    }
+  @if (crmMode && crmCustomerId) {
+    <!-- From the customer's CRM page: the booking is for that customer only. -->
+    <div class="sub">Booking for this CRM customer</div>
+    <div class="row" style="gap:8px"><span class="badge ok">Customer</span><b>{{ crmCustomerLabel() || 'Loading…' }}</b></div>
   } @else {
-    <div class="f3">
-      <div class="fld" style="margin:0"><span class="lbl">Name</span><input class="inp" [(ngModel)]="newCustomerName" /></div>
-      <div class="fld" style="margin:0"><span class="lbl">Phone number</span><input class="inp" [(ngModel)]="newCustomerPhoneNumber" /></div>
-      <div class="fld" style="margin:0"><span class="lbl">Email (optional)</span><input class="inp" [(ngModel)]="newCustomerEmail" /></div>
+    <div class="sub">Search an existing customer, or add a new one</div>
+
+    <div class="row" style="gap:8px;margin-bottom:14px">
+      <button class="btn sm" [class.ghost]="isNewCustomer" (click)="isNewCustomer = false">Existing customer</button>
+      <button class="btn sm" [class.ghost]="!isNewCustomer" (click)="isNewCustomer = true">New customer</button>
     </div>
+
+    @if (!isNewCustomer) {
+      <div class="fld" style="position:relative">
+        <span class="lbl">Search by phone or name</span>
+        <input class="inp" [(ngModel)]="customerSearch" (ngModelChange)="onCustomerSearchChange()" placeholder="9876543210 or name" />
+        @if (customerResults().length > 0) {
+          <div class="card" style="position:absolute;z-index:5;width:100%;margin-top:4px;max-height:220px;overflow-y:auto">
+            @for (c of customerResults(); track c.customerId) {
+              <div class="row sp" style="padding:10px 12px;cursor:pointer;border-bottom:1px solid var(--line)" (click)="pickCustomer(c)">
+                <span>{{ c.name }}</span><span class="note">{{ c.phoneNumber || c.email }}</span>
+              </div>
+            }
+          </div>
+        }
+      </div>
+      @if (selectedCustomer) {
+        <div class="row" style="gap:8px"><span class="badge ok">Selected</span>@if (selectedCustomer.tripCount != null) { <span class="note">{{ selectedCustomer.tripCount }} previous trip(s)</span> }</div>
+      }
+    } @else {
+      <div class="f3">
+        <div class="fld" style="margin:0"><span class="lbl">Name</span><input class="inp" [(ngModel)]="newCustomerName" /></div>
+        <div class="fld" style="margin:0"><span class="lbl">Phone number</span><input class="inp" [(ngModel)]="newCustomerPhoneNumber" /></div>
+        <div class="fld" style="margin:0"><span class="lbl">Email (optional)</span><input class="inp" [(ngModel)]="newCustomerEmail" /></div>
+      </div>
+    }
   }
 </div>
 
 <div class="formsec" style="max-width:720px">
   <h4>Trip and date</h4>
-  <div class="sub">Seats are deducted as soon as you save</div>
+  <div class="sub">{{ bookingType === 'custom' ? 'Custom dates take no seats from a departure' : 'Seats are deducted as soon as you save' }}</div>
+
+  <div class="fld">
+    <span class="lbl">Trip</span>
+    <select class="inp" [(ngModel)]="selectedTripId" (ngModelChange)="onTripChange()">
+      <option [ngValue]="null">Select a trip…</option>
+      @for (t of trips(); track t.tripId) {
+        <option [ngValue]="t.tripId">{{ t.title }} (₹{{ t.amountPerPerson | number:'1.0-0' }})</option>
+      }
+    </select>
+  </div>
+
+  @if (customOptions()) {
+    <!-- Fixed group departure, or the group's own dates ("Choose your own dates"). -->
+    <div class="row" style="gap:8px;margin-bottom:14px">
+      <button type="button" class="btn sm" [class.ghost]="bookingType !== 'fixed'" (click)="setBookingType('fixed')">Fixed date</button>
+      <button type="button" class="btn sm" [class.ghost]="bookingType !== 'custom'" (click)="setBookingType('custom')">Custom dates</button>
+    </div>
+  }
+
+  @if (bookingType === 'custom' && customOptions(); as o) {
+    <div class="f2">
+      <div class="fld">
+        <span class="lbl">Trip length</span>
+        <select class="inp" [(ngModel)]="customNights">
+          @for (d of o.durations; track d.nights) {
+            <option [ngValue]="d.nights">{{ d.label }}</option>
+          }
+        </select>
+      </div>
+      <div class="fld">
+        <span class="lbl">{{ o.overnightTravel ? 'Departure night (from Bhubaneswar)' : 'Start date' }}</span>
+        <div class="hx-datebox">
+          <app-date-picker [value]="customStart" (valueChange)="customStart = $event" placeholder="Choose start date"
+            [min]="todayKey" [max]="o.latestStartDate" [focusOnOpen]="true"></app-date-picker>
+          <svg class="hx-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"></path></svg>
+        </div>
+      </div>
+      <div class="fld">
+        <span class="lbl">Gents</span>
+        <input class="inp" type="number" min="0" [(ngModel)]="gents" />
+      </div>
+      <div class="fld">
+        <span class="lbl">Ladies</span>
+        <input class="inp" type="number" min="0" [(ngModel)]="ladies" />
+      </div>
+    </div>
+    @if (customEnd) {
+      <p class="note" style="margin:-4px 0 12px">
+        @if (o.overnightTravel) {
+          Leaves {{ customStart | date:'EEE, d MMM' }} night → back {{ customEnd | date:'EEE, d MMM y' }} morning (overnight travel both ways)
+        } @else {
+          {{ customStart | date:'EEE, d MMM' }} → {{ customEnd | date:'EEE, d MMM y' }}
+        }
+        · {{ persons }} person(s)
+      </p>
+    }
+    @if (customQuoteOk; as q) {
+      <p class="note" style="margin:-6px 0 12px">{{ q.band.minPersons }}–{{ q.band.maxPersons }} person package ₹{{ q.packageTotal | number:'1.0-0' }} ÷ {{ q.persons }} = ₹{{ q.perPerson | number:'1.0-0' }} each (rounded up)</p>
+    } @else if (customQuoteError) {
+      <div class="errorbox" style="margin:-4px 0 12px">{{ customQuoteError }}</div>
+    }
+  } @else {
+    <div class="f2">
+      <div class="fld">
+        <span class="lbl">Date slot</span>
+        <select class="inp" [(ngModel)]="selectedSlotId" [disabled]="!selectedTripId">
+          <option [ngValue]="null">Select a date…</option>
+          @for (s of slots(); track s.tripDateSlotId) {
+            <option [ngValue]="s.tripDateSlotId" [disabled]="s.availableSeats <= 0">{{ s.startDate | date:'d MMM y' }} → {{ s.endDate | date:'d MMM y' }} ({{ s.availableSeats > 0 ? s.availableSeats + ' available' : 'Full' }}) · ₹{{ s.pricePerPerson | number:'1.0-0' }}{{ s.earlyBird ? ' early' : '' }}</option>
+          }
+        </select>
+      </div>
+      <div class="fld">
+        <span class="lbl">Number of seats</span>
+        <input class="inp" type="number" min="1" [(ngModel)]="numberOfSeats" />
+      </div>
+    </div>
+  }
 
   <div class="f2">
     <div class="fld">
-      <span class="lbl">Trip</span>
-      <select class="inp" [(ngModel)]="selectedTripId" (ngModelChange)="onTripChange()">
-        <option [ngValue]="null">Select a trip…</option>
-        @for (t of trips(); track t.tripId) {
-          <option [ngValue]="t.tripId">{{ t.title }} (₹{{ t.amountPerPerson | number:'1.0-0' }})</option>
-        }
-      </select>
-    </div>
-    <div class="fld">
-      <span class="lbl">Date slot</span>
-      <select class="inp" [(ngModel)]="selectedSlotId" [disabled]="!selectedTripId">
-        <option [ngValue]="null">Select a date…</option>
-        @for (s of slots(); track s.tripDateSlotId) {
-          <option [ngValue]="s.tripDateSlotId" [disabled]="s.availableSeats <= 0">{{ s.startDate | date:'d MMM y' }} → {{ s.endDate | date:'d MMM y' }} ({{ s.availableSeats > 0 ? s.availableSeats + ' available' : 'Full' }}) · ₹{{ s.pricePerPerson | number:'1.0-0' }}{{ s.earlyBirdEndsOn ? ' early' : '' }}</option>
-        }
-      </select>
-    </div>
-    <div class="fld">
-      <span class="lbl">Number of seats</span>
-      <input class="inp" type="number" min="1" [(ngModel)]="numberOfSeats" />
+      <span class="lbl">Rooms allotted</span>
+      <input class="inp" type="number" min="1" [max]="persons" [(ngModel)]="rooms" [placeholder]="defaultRooms + ' (one per two travellers)'" />
+      <span class="note" style="margin-top:4px">Leave empty for one room per two travellers.</span>
     </div>
     <div class="fld">
       <span class="lbl">Booking source</span>
@@ -118,14 +185,17 @@
   </div>
 
   <div class="card pad" style="background:var(--canvas)">
-    <div class="row sp" style="padding:6px 0"><span class="mut">₹{{ selectedTripPrice | number:'1.0-0' }} × {{ numberOfSeats }} seat(s)</span><span>₹{{ tripTotal | number:'1.0-0' }}</span></div>
+    <div class="row sp" style="padding:6px 0"><span class="mut">₹{{ selectedTripPrice | number:'1.0-0' }} × {{ persons }} {{ bookingType === 'custom' ? 'person(s)' : 'seat(s)' }}</span><span>₹{{ tripTotal | number:'1.0-0' }}</span></div>
     @if (discount > 0) {
       <div class="row sp" style="padding:6px 0;color:var(--accent)"><span>Discount</span><span>− ₹{{ discount | number:'1.0-2' }}</span></div>
       <div class="row sp" style="padding:6px 0;font-weight:600"><span>Total</span><span>₹{{ totalAmount | number:'1.0-2' }}</span></div>
     }
     <div class="row sp" style="padding:6px 0"><span class="mut">Paid</span><span>₹{{ (amountPaid ?? 0) | number:'1.0-0' }}</span></div>
     <div class="row sp" style="font-size:15px;font-weight:700;border-top:1px solid var(--line);margin-top:6px;padding-top:12px"><span>Remaining</span><span>₹{{ remaining | number:'1.0-0' }}</span></div>
-    <p class="note" style="margin-top:10px">This is a preview. The server recalculates the total from the stored trip price. Saving confirms the booking and deducts the seats straight away.</p>
+    <p class="note" style="margin-top:10px">
+      This is a preview. The server recalculates the total from the stored {{ bookingType === 'custom' ? 'package prices' : 'trip price' }}.
+      {{ bookingType === 'custom' ? 'Saving confirms the booking.' : 'Saving confirms the booking and deducts the seats straight away.' }}
+    </p>
   </div>
 
   @if (errorMessage()) {

@@ -27,9 +27,9 @@ public class BookingPaymentService(
     IOptions<RazorpayOptions> razorpayOptions,
     ILogger<BookingPaymentService> logger) : IBookingPaymentService
 {
-    // Business rule, not a secret: reserve a seat for ₹99/seat now (balance collected later, same as
+    // Business rule, not a secret: reserve a seat for ₹499/seat now (balance collected later, same as
     // an offline advance), or skip the balance entirely by paying ₹199/seat less up front.
-    public const decimal PerSeatAdvanceAmount = 99m;
+    public const decimal PerSeatAdvanceAmount = 499m;
     public const decimal FullPaymentDiscountPerSeat = 199m;
 
     private const string DevOrderPrefix = "dev_order_";
@@ -85,16 +85,48 @@ public class BookingPaymentService(
                 throw new ConflictException("Coupons are not applicable for this trip.");
             }
 
-            // Never take money for a departure that can't be confirmed — a full, hidden or departed
-            // slot is rejected here, before a Razorpay order even exists.
-            var slot = await db.TripDateSlots.AsNoTracking().FirstOrDefaultAsync(s => s.TripDateSlotId == booking.TripDateSlotId, cancellationToken)
-                ?? throw new NotFoundException("Date slot not found.");
-            SlotBookingRules.EnsureBookable(trip, slot, booking.NumberOfSeats);
+            decimal advanceAmount;
+            decimal totalDiscount;
+            if (booking.IsCustom)
+            {
+                // Own dates: a group package — no coupon and no pay-in-full discount, just the booking
+                // amount per person now and the balance before the trip, on the server-priced total.
+                if (couponCodeId is not null)
+                {
+                    throw new ConflictException("Coupons don't apply to custom-dates bookings.");
+                }
 
-            // A coupon's amount is per seat: ₹200 off × 4 seats = ₹800 off the booking. Seats come from
-            // the booking row, never from the client.
-            couponDiscount *= booking.NumberOfSeats;
-            var (advanceAmount, totalDiscount) = ComputeAmounts(booking, trip, slot, plan, couponDiscount);
+                if (plan != BookingPaymentPlan.Partial)
+                {
+                    throw new ValidationAppException(["Custom-dates bookings are paid as a booking amount now and the balance before the trip."]);
+                }
+
+                if (trip.BookingState != TripBookingState.Open)
+                {
+                    throw new DepartureClosedException(SlotBookingRules.TripClosedMessage);
+                }
+
+                if (TripCalendar.HasDeparted(booking.CustomStartDate!.Value))
+                {
+                    throw new DepartureClosedException("These travel dates have already passed.");
+                }
+
+                advanceAmount = Math.Min(PerSeatAdvanceAmount * booking.NumberOfSeats, booking.TotalAmount);
+                totalDiscount = 0m;
+            }
+            else
+            {
+                // Never take money for a departure that can't be confirmed — a full, hidden or departed
+                // slot is rejected here, before a Razorpay order even exists.
+                var slot = await db.TripDateSlots.AsNoTracking().FirstOrDefaultAsync(s => s.TripDateSlotId == booking.TripDateSlotId, cancellationToken)
+                    ?? throw new NotFoundException("Date slot not found.");
+                SlotBookingRules.EnsureBookable(trip, slot, booking.NumberOfSeats);
+
+                // A coupon's amount is per seat: ₹200 off × 4 seats = ₹800 off the booking. Seats come from
+                // the booking row, never from the client.
+                couponDiscount *= booking.NumberOfSeats;
+                (advanceAmount, totalDiscount) = ComputeAmounts(booking, trip, slot, plan, couponDiscount);
+            }
             var amountPaise = ToPaise(advanceAmount);
 
             // Reuse the already-pending Razorpay order when nothing about the charge has changed,

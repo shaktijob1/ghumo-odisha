@@ -501,6 +501,7 @@ public class TripService(IGhumoOdishaDbContext db, IImageStorage imageStorage) :
             TotalSeats = request.TotalSeats,
             AvailableSeats = request.TotalSeats,
             PricePerPerson = request.PricePerPerson,
+            OvernightTravel = request.OvernightTravel,
             Status = TripDateSlotStatus.Active,
             CreatedAt = now,
             UpdatedAt = now
@@ -535,6 +536,7 @@ public class TripService(IGhumoOdishaDbContext db, IImageStorage imageStorage) :
 
             slot.StartDate = request.StartDate;
             slot.EndDate = request.EndDate;
+            slot.OvernightTravel = request.OvernightTravel;
             slot.TotalSeats = request.TotalSeats;
             slot.AvailableSeats = request.TotalSeats - bookedSeats;
             slot.Status = request.Status;
@@ -652,12 +654,18 @@ public class TripService(IGhumoOdishaDbContext db, IImageStorage imageStorage) :
             throw new NotFoundException("Trip not found.");
         }
 
-        await EnsureDayNumberFreeAsync(tripId, request.DayNumber, exceptDayId: null, cancellationToken);
+        if (request.Nights is < 1 or > 30)
+        {
+            throw new ValidationAppException(["An itinerary length must be between 1 and 30 nights."]);
+        }
+
+        await EnsureDayNumberFreeAsync(tripId, request.Nights, request.DayNumber, exceptDayId: null, cancellationToken);
         var nextOrder = await NextDisplayOrderAsync(db.ItineraryDays.Where(d => d.TripId == tripId), cancellationToken);
 
         var day = new ItineraryDay
         {
             TripId = tripId,
+            Nights = request.Nights,
             DayNumber = request.DayNumber,
             Title = request.Title,
             Description = request.Description,
@@ -674,7 +682,7 @@ public class TripService(IGhumoOdishaDbContext db, IImageStorage imageStorage) :
         var day = await db.ItineraryDays.FirstOrDefaultAsync(d => d.ItineraryDayId == dayId, cancellationToken)
             ?? throw new NotFoundException("Itinerary day not found.");
 
-        await EnsureDayNumberFreeAsync(day.TripId, request.DayNumber, exceptDayId: dayId, cancellationToken);
+        await EnsureDayNumberFreeAsync(day.TripId, day.Nights, request.DayNumber, exceptDayId: dayId, cancellationToken);
         day.DayNumber = request.DayNumber;
         day.Title = request.Title;
         day.Description = request.Description;
@@ -683,10 +691,11 @@ public class TripService(IGhumoOdishaDbContext db, IImageStorage imageStorage) :
         await db.SaveChangesAsync(cancellationToken);
     }
 
-    private async Task EnsureDayNumberFreeAsync(int tripId, int dayNumber, int? exceptDayId, CancellationToken cancellationToken)
+    /// <summary>Day numbers are unique within one itinerary (the main one, or one length).</summary>
+    private async Task EnsureDayNumberFreeAsync(int tripId, int? nights, int dayNumber, int? exceptDayId, CancellationToken cancellationToken)
     {
         var taken = await db.ItineraryDays.AnyAsync(
-            d => d.TripId == tripId && d.DayNumber == dayNumber && (exceptDayId == null || d.ItineraryDayId != exceptDayId),
+            d => d.TripId == tripId && d.Nights == nights && d.DayNumber == dayNumber && (exceptDayId == null || d.ItineraryDayId != exceptDayId),
             cancellationToken);
         if (taken)
         {
@@ -998,7 +1007,7 @@ public class TripService(IGhumoOdishaDbContext db, IImageStorage imageStorage) :
             trip.Title,
             trip.AmountPerPerson,
             coverImage,
-            nextSlot is null ? null : TripDuration.Label(trip, nextSlot.StartDate, nextSlot.EndDate),
+            nextSlot is null ? null : TripDuration.Label(trip, nextSlot),
             nextSlot?.StartDate,
             nextSlot?.EndDate,
             nextSlot is null ? null : closedForTrip || SlotBookingRules.IsClosedOnline(nextSlot.StartDate) ? 0 : nextSlot.AvailableSeats,
@@ -1064,7 +1073,7 @@ public class TripService(IGhumoOdishaDbContext db, IImageStorage imageStorage) :
         // Every trip leaves from Bhubaneswar, so every trip page title says so ("… Trip from Bhubaneswar").
         var departureCity = TripPageContent.HomeCity;
         var next = slots.FirstOrDefault();
-        var duration = next is null ? null : TripDuration.Label(trip, next.StartDate, next.EndDate);
+        var duration = next is null ? null : TripDuration.Label(trip, new TripDateSlot { StartDate = next.StartDate, EndDate = next.EndDate, OvernightTravel = next.OvernightTravel });
 
         return new TripDetailDto(
             trip.TripId,
@@ -1150,9 +1159,11 @@ public class TripService(IGhumoOdishaDbContext db, IImageStorage imageStorage) :
         .Select(h => new TripHighlightDto(h.TripHighlightId, h.PlaceName, h.Description, h.PhotoUrl, h.DisplayOrder))
         .ToList();
 
-    // Always Day 1, Day 2, Day 3… regardless of the order days were added in.
+    // The main itinerary first, then each length (1 night, 2 nights…); always Day 1, Day 2, Day 3…
+    // within one, regardless of the order days were added in.
     private static List<ItineraryDayDto> MapItineraryDays(Trip trip) => trip.ItineraryDays
-        .OrderBy(d => d.DayNumber)
+        .OrderBy(d => d.Nights.HasValue).ThenBy(d => d.Nights)
+        .ThenBy(d => d.DayNumber)
         .ThenBy(d => d.DisplayOrder)
         .Select(d => new ItineraryDayDto(
             d.ItineraryDayId,
@@ -1160,7 +1171,8 @@ public class TripService(IGhumoOdishaDbContext db, IImageStorage imageStorage) :
             d.Title,
             d.Description,
             d.DisplayOrder,
-            d.ItineraryPoints.OrderBy(p => p.DisplayOrder).Select(p => new ItineraryPointDto(p.ItineraryPointId, p.Time, p.Description, p.DisplayOrder)).ToList()))
+            d.ItineraryPoints.OrderBy(p => p.DisplayOrder).Select(p => new ItineraryPointDto(p.ItineraryPointId, p.Time, p.Description, p.DisplayOrder)).ToList(),
+            d.Nights))
         .ToList();
 
     private async Task<Dictionary<int, SlotGenderCount>> GenderCountsAsync(Trip trip, CancellationToken cancellationToken) =>
@@ -1180,6 +1192,7 @@ public class TripService(IGhumoOdishaDbContext db, IImageStorage imageStorage) :
             SlotPricing.PricePerPerson(trip, slot, today),
             SlotPricing.RegularPrice(trip, slot),
             SlotPricing.IsEarlyBird(slot, today) ? slot.EarlyBirdEndsOn : null,
-            slot.PricePerPerson);
+            slot.PricePerPerson,
+            slot.OvernightTravel);
     }
 }

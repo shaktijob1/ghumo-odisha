@@ -1,5 +1,6 @@
 import { Component, computed, inject } from '@angular/core';
 import { ContactService } from '../../core/services/contact.service';
+import { TripWhatsAppService } from '../../core/services/trip-whatsapp.service';
 
 /**
  * Floating Call + WhatsApp + Instagram buttons pinned to the bottom-right corner of every
@@ -17,7 +18,12 @@ import { ContactService } from '../../core/services/contact.service';
             <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1l-2.3 2.2z"></path></svg>
           </a>
         }
-        @if (whatsAppLink(); as wa) {
+        @if (whatsAppLink() && tripWa.onTripPage()) {
+          <!-- On a trip page: ask for dates and persons first, then message about that trip. -->
+          <button type="button" class="cfab-btn cfab-wa" (click)="tripWa.requestOpen()" aria-label="Chat with us on WhatsApp about this trip" title="WhatsApp">
+            <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.7a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.6-.3z"></path></svg>
+          </button>
+        } @else if (whatsAppLink(); as wa) {
           <a class="cfab-btn cfab-wa" [href]="wa" target="_blank" rel="noopener" aria-label="Chat with us on WhatsApp" title="WhatsApp">
             <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 2a10 10 0 0 0-8.6 15.1L2 22l5-1.3A10 10 0 1 0 12 2zm0 18.2a8.2 8.2 0 0 1-4.2-1.2l-.3-.2-3 .8.8-2.9-.2-.3A8.2 8.2 0 1 1 12 20.2zm4.5-6.1c-.2-.1-1.5-.7-1.7-.8-.2-.1-.4-.1-.6.1l-.8 1c-.1.2-.3.2-.5.1a6.7 6.7 0 0 1-3.3-2.9c-.2-.4.2-.4.7-1.3.1-.2 0-.3 0-.4l-.8-1.8c-.2-.5-.4-.4-.6-.4h-.5a1 1 0 0 0-.7.3 3 3 0 0 0-.9 2.2 5.2 5.2 0 0 0 1.1 2.7 11.8 11.8 0 0 0 4.5 4c1.7.7 2.3.8 3.2.7a2.7 2.7 0 0 0 1.8-1.3 2.2 2.2 0 0 0 .2-1.3c-.1-.1-.3-.2-.6-.3z"></path></svg>
           </a>
@@ -32,6 +38,7 @@ import { ContactService } from '../../core/services/contact.service';
   `,
   styles: `
     .cfab { position: fixed; right: 20px; bottom: 24px; z-index: 40; display: flex; flex-direction: column; gap: 14px; }
+    button.cfab-btn { border: none; padding: 0; cursor: pointer; }
     .cfab-btn { position: relative; display: grid; place-items: center; width: 54px; height: 54px; border-radius: 999px; color: #fff; box-shadow: 0 8px 22px rgba(15,20,22,.22); transition: transform .18s ease; }
     .cfab-btn:hover { transform: scale(1.07); }
     .cfab-btn:focus-visible { outline: 3px solid #BFDDD4; outline-offset: 3px; }
@@ -60,6 +67,7 @@ import { ContactService } from '../../core/services/contact.service';
 export class ContactFabComponent {
   private readonly contactService = inject(ContactService);
   private readonly contact = this.contactService.get();
+  readonly tripWa = inject(TripWhatsAppService);
 
   readonly whatsAppLink = computed(() =>
     this.contact()?.whatsAppNumber ? this.contactService.buildWhatsAppLink('Hi Ghumo Odisha! I would like to know more about your trips.') : null,

@@ -1,4 +1,5 @@
 import { AdminRefund, CustomerRefund } from './refund.model';
+import { CustomBookingDetails } from './custom-dates.model';
 import { BookingEventType, BookingSource, BookingStatus, Gender, PaymentMethod, PaymentStatus } from './enums.model';
 
 export interface AdminBookingListItem {
@@ -21,6 +22,9 @@ export interface AdminBookingListItem {
   paymentStatus: PaymentStatus;
   bookingSource: BookingSource;
   requestedAt: string;
+  /** "Choose your own dates" booking — no departure slot. */
+  isCustom?: boolean;
+  customNights?: number | null;
 }
 
 export interface AdminBookingDetail {
@@ -66,6 +70,9 @@ export interface AdminBookingDetail {
   pickupPointLocation: string | null;
   pickupPointTime: string | null;
   pickupPointId: number | null;
+  /** "Choose your own dates" booking: its length and package price breakdown. */
+  isCustom?: boolean;
+  custom?: CustomBookingDetails | null;
 }
 
 export interface AdminTraveller {
@@ -144,8 +151,16 @@ export interface CreateManualBookingRequest {
   newCustomerPhoneNumber?: string | null;
   newCustomerEmail?: string | null;
   tripId: number;
-  tripDateSlotId: number;
+  /** The fixed departure — or null for custom dates (customNights + customStartDate). */
+  tripDateSlotId: number | null;
   numberOfSeats: number;
+  /** Custom dates: length in nights and the start (departure) date; priced on the server from the stored bands. */
+  customNights?: number | null;
+  customStartDate?: string | null;
+  maleCount?: number | null;
+  femaleCount?: number | null;
+  /** Rooms allotted; null = one room per two travellers. */
+  rooms?: number | null;
   /** What the customer has already paid — a manual booking is created confirmed, so this is required. */
   amountPaid: number;
   paymentMethod: PaymentMethod;
@@ -212,4 +227,7 @@ export interface BookingResponse {
   couponsAllowed: boolean;
   /** Unpaid ("Requested") checkouts: cancelled automatically if still unpaid at this time (UTC). */
   paymentDueBy: string | null;
+  /** "Choose your own dates" booking: its length and package price breakdown. */
+  isCustom?: boolean;
+  custom?: CustomBookingDetails | null;
 }

@@ -164,6 +164,10 @@ public class CrmMessageService(IGhumoOdishaDbContext db) : ICrmMessageService
         var page = Math.Max(1, filter.Page);
         var pageSize = Math.Clamp(filter.PageSize, 1, 200);
         var query = db.CrmCommunications.AsNoTracking();
+        if (filter.ScopeAdminUserId is { } scope)
+        {
+            query = query.Where(c => c.Customer.AssignedAdminUserId == scope);
+        }
 
         if (filter.CustomerId.HasValue)
         {

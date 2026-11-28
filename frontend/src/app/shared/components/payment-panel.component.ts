@@ -15,7 +15,7 @@ import { loadRazorpay, razorpayReady } from '../utils/razorpay-loader';
 declare const Razorpay: any;
 
 /**
- * Confirms a new booking by reserving its seat(s) online for ₹99/seat (with an optional coupon knocking
+ * Confirms a new booking by reserving its seat(s) online for ₹499/seat (with an optional coupon knocking
  * money off the cash balance) via Razorpay, right after the booking is created (trip-detail).
  * There is no pay-later: a booking only becomes real (Confirmed) once this payment is verified.
  */
@@ -73,7 +73,7 @@ export class PaymentPanelComponent implements OnInit, OnDestroy {
     this.selection()?.validated ? this.selection()!.discountAmount * this.booking.numberOfSeats : 0,
   );
 
-  // Coupons only ever come off the cash balance due before the trip, never the ₹99 reservation
+  // Coupons only ever come off the cash balance due before the trip, never the ₹499 reservation
   // fee. Same formula as BookingPaymentService.ComputeAmounts server-side.
   readonly payNowAmount = computed(() =>
     payNowFor(this.booking.amountPerPerson, this.booking.numberOfSeats, this.couponDiscount()),
@@ -190,7 +190,7 @@ export class PaymentPanelComponent implements OnInit, OnDestroy {
     // checkout.open() inside this click handler's trusted-gesture call stack (see order$()).
     this.order$().subscribe({
       next: (order) => {
-        // The server computed this charge (₹99 × seats) on its own — if it ever differs from what
+        // The server computed this charge (₹499 × seats) on its own — if it ever differs from what
         // this screen is showing, stop rather than charge an amount the customer didn't see.
         if (order.amountPaise !== Math.round(this.payNowAmount() * 100)) {
           this.invalidateOrder(key);

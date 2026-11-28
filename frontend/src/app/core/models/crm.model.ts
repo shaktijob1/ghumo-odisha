@@ -219,6 +219,27 @@ export interface CrmCustomerListItem {
   isRegistered: boolean;
 }
 
+/** A trip in a CRM dropdown. */
+export interface CrmTripOption {
+  tripId: number;
+  title: string;
+  amountPerPerson: number;
+  status: number;
+}
+
+/** A departure in a CRM dropdown: dates, seats left and today's price. */
+export interface CrmDepartureOption {
+  tripDateSlotId: number;
+  tripId: number;
+  startDate: string;
+  endDate: string;
+  availableSeats: number;
+  currentPrice: number;
+  overnightTravel: boolean;
+  isEarlyBird: boolean;
+  earlyBirdEndsOn: string | null;
+}
+
 export interface CrmCustomerBooking {
   bookingId: number;
   reference: string;
@@ -232,6 +253,10 @@ export interface CrmCustomerBooking {
   paid: number;
   balance: number;
   createdAt: string;
+  /** "Choose your own dates" booking. */
+  isCustom?: boolean;
+  endDate?: string | null;
+  customNights?: number | null;
 }
 
 export interface CrmCustomerDetail {

@@ -2,7 +2,7 @@ import { CommonModule } from '@angular/common';
 import { Component, EventEmitter, Input, OnChanges, Output, inject, signal, SimpleChanges } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { AdminCrmService } from '../../../../core/services/admin-crm.service';
-import { CrmDeparture, CrmTripInterest } from '../../../../core/models/crm.model';
+import { CrmDeparture, CrmTripInterest, CrmDepartureOption } from '../../../../core/models/crm.model';
 import { apiErrorMessage } from '../../../../shared/utils/api-error';
 
 /** Edit a trip interest: departure (same trip), travellers, expected amount, notes and lost reason. */
@@ -67,7 +67,7 @@ export class CrmInterestEditDialogComponent implements OnChanges {
   @Output() closed = new EventEmitter<void>();
   @Output() saved = new EventEmitter<void>();
 
-  readonly departures = signal<CrmDeparture[]>([]);
+  readonly departures = signal<CrmDepartureOption[]>([]);
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
 
@@ -87,8 +87,8 @@ export class CrmInterestEditDialogComponent implements OnChanges {
     this.error.set(null);
     this.form.reset({ tripDateSlotId: i.tripDateSlotId, travellers: i.travellers, expectedAmount: i.expectedAmount, lostReason: i.lostReason ?? '', notes: i.notes ?? '' });
     // Upcoming departures of the same trip, plus the current one even if it has already left.
-    this.crm.departures({ tripId: i.tripId, includePast: true, pageSize: 100 }).subscribe({
-      next: (r) => this.departures.set(r.items.filter((d) => d.tripDateSlotId === i.tripDateSlotId || d.endDate >= new Date().toISOString().slice(0, 10))),
+    this.crm.lookupDepartures(i.tripId, true).subscribe({
+      next: (r) => this.departures.set(r.filter((d) => d.tripDateSlotId === i.tripDateSlotId || d.endDate >= new Date().toISOString().slice(0, 10))),
       error: () => this.departures.set([]),
     });
   }

@@ -7,16 +7,7 @@ import { AdminCrmService } from '../../../../core/services/admin-crm.service';
 import { AdminTripService } from '../../../../core/services/admin-trip.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { AdminTripListItem } from '../../../../core/models/trip.model';
-import {
-  CrmAdminUser,
-  CrmFollowUp,
-  CrmFollowUpBucket,
-  CrmFollowUpSummary,
-  CrmStatus,
-  CrmStatusLabels,
-  CrmStatusTone,
-  CrmTemplateCategory,
-} from '../../../../core/models/crm.model';
+import { CrmAdminUser, CrmFollowUp, CrmFollowUpBucket, CrmFollowUpSummary, CrmStatus, CrmStatusLabels, CrmStatusTone, CrmTemplateCategory, CrmTripOption } from '../../../../core/models/crm.model';
 import { ConfirmDialogComponent } from '../../../../shared/components/confirm-dialog.component';
 import { StatePanelComponent } from '../../../../shared/components/state-panel.component';
 import { apiErrorMessage } from '../../../../shared/utils/api-error';
@@ -76,7 +67,7 @@ export class CrmFollowUpsComponent implements OnInit {
   readonly total = signal(0);
   readonly summary = signal<CrmFollowUpSummary | null>(null);
   readonly admins = signal<CrmAdminUser[]>([]);
-  readonly trips = signal<AdminTripListItem[]>([]);
+  readonly trips = signal<CrmTripOption[]>([]);
 
   // Dialogs
   readonly completeFor = signal<CrmFollowUp | null>(null);
@@ -121,7 +112,7 @@ export class CrmFollowUpsComponent implements OnInit {
     this.assignedAdminUserId = Number(q.get('assigned')) || null;
     this.tripId = Number(q.get('tripId')) || null;
     this.crm.admins().subscribe({ next: (a) => this.admins.set(a), error: () => undefined });
-    this.tripService.getTrips(1, 100).subscribe({ next: (r) => this.trips.set(r.items), error: () => undefined });
+    this.crm.lookupTrips().subscribe({ next: (r) => this.trips.set(r), error: () => undefined });
     this.reload();
   }
 

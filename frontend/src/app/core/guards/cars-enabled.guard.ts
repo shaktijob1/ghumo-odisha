@@ -10,3 +10,11 @@ export const carsEnabledGuard: CanActivateFn = () => {
     .load()
     .pipe(map((f) => (f.hideCarsAndHolidays ? router.createUrlTree(['/']) : true)));
 };
+
+/** Admin Cars / Holidays pages: hidden by the same switch, so an old link lands on the admin dashboard. */
+export const adminCarsEnabledGuard: CanActivateFn = () => {
+  const router = inject(Router);
+  return inject(FeatureService)
+    .load()
+    .pipe(map((f) => (f.hideCarsAndHolidays ? router.createUrlTree(['/admin/dashboard']) : true)));
+};

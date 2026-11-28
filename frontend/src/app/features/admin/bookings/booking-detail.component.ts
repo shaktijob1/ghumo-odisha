@@ -155,8 +155,9 @@ export class BookingDetailComponent implements OnInit {
 
   get canChangeSeats(): boolean {
     const s = this.booking()?.bookingStatus;
-    // Unpaid requests hold no seats, so there is nothing to change until the customer pays.
-    return s === BookingStatus.Confirmed;
+    // Unpaid requests hold no seats, so there is nothing to change until the customer pays. A custom-dates
+    // package is priced for its group size, so it's never resized (the API refuses it too).
+    return s === BookingStatus.Confirmed && !this.booking()?.isCustom;
   }
 
   openSeatsModal(): void {

@@ -16,7 +16,8 @@
     <h1 id="hx-title" class="sr-only">Meet. Travel. Explore. Explore Odisha with Ghumo Odisha</h1>
 
     <div class="hx-card hx-card-top" #heroCard>
-      <!-- Trips and Holidays always; Vehicles only once appsettings Features:HideCarsAndHolidays is off. -->
+      <!-- Vehicles and Holidays only once appsettings Features:HideCarsAndHolidays is off; with Trips alone there's no tab bar. -->
+      @if (visibleSearchTabs().length > 1) {
       <div class="hx-tabs" role="tablist" aria-label="What would you like to plan?" [style.--tabs]="visibleSearchTabs().length">
         @for (tab of visibleSearchTabs(); track tab.key) {
           <button type="button" role="tab" class="hx-tab" [class.on]="searchTab() === tab.key" [attr.aria-selected]="searchTab() === tab.key"
@@ -38,6 +39,7 @@
           </button>
         }
       </div>
+      }
 
       <div id="hx-panel" class="hx-panel" role="tabpanel" (focusin)="onSearchFieldsEngaged($event)" (click)="onSearchFieldsEngaged($event)">
         @switch (searchTab()) {
@@ -191,6 +193,9 @@
 
 <!-- Everything below is trip / holiday content; while the Cars tab is open only car results show. -->
 @if (searchTab() !== 'cars') {
+<!-- Live: travellers booked so far and the latest bookings (first name + initial only). -->
+<app-home-live-bookings></app-home-live-bookings>
+
 <!-- "Find your kind of trip": a chip per category that has upcoming trips (set per trip in admin);
      picking one filters Upcoming Adventures below. Hidden when no trip has a category yet. -->
 @if (showTripFilter && searchTab() === 'trips' && (categoryChips() === null || categoryChips()!.length > 0)) {

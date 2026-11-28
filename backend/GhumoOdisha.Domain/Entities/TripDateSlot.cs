@@ -8,6 +8,12 @@ public class TripDateSlot
     public int TripId { get; set; }
     public DateOnly StartDate { get; set; }
     public DateOnly EndDate { get; set; }
+    /// <summary>
+    /// Overnight journey both ways: the group leaves Bhubaneswar on the night of <see cref="StartDate"/>
+    /// and is back on the morning of <see cref="EndDate"/>. Those two nights on the road aren't trip
+    /// nights — 10 Dec → 13 Dec is "1 Night / 2 Days" (trip days 11 and 12).
+    /// </summary>
+    public bool OvernightTravel { get; set; }
     public int TotalSeats { get; set; }
     public int AvailableSeats { get; set; }
     public TripDateSlotStatus Status { get; set; }

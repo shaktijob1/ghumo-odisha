@@ -73,7 +73,7 @@ This puts you on Google Maps and in "travel agency near me" / "Odisha tour packa
    > Ghumo Odisha runs group trips and tour packages across Odisha — Puri, Konark, Chilika,
    > Satapada, Koraput, Mahendragiri and more. Every trip has fixed departure dates, AC travel,
    > comfortable stays and a trip coordinator who travels with the group, so you can simply show
-   > up and enjoy. Book your seat online for just ₹99 per seat and pay the rest before the trip.
+   > up and enjoy. Book your seat online for just ₹499 per seat and pay the rest before the trip.
    > Perfect for solo travellers, friends and families who want to explore Odisha's temples,
    > beaches, lakes, waterfalls and hills with a fun, well-organised group.
 

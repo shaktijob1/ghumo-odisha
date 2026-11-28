@@ -18,4 +18,11 @@ public static class ClaimsPrincipalExtensions
 
     /// <summary>The signed-in admin's id — only meaningful on [Authorize(Roles = "Admin")] endpoints.</summary>
     public static int GetAdminId(this ClaimsPrincipal user) => user.GetCustomerId();
+
+    /// <summary>
+    /// Whose customers this CRM user may see: null for an admin (everyone), or the CRM agent's own id —
+    /// agents only ever see and act on the customers assigned to them.
+    /// </summary>
+    public static int? CrmScope(this ClaimsPrincipal user) =>
+        user.IsInRole(Application.Auth.AdminRoles.Admin) ? null : user.GetAdminId();
 }

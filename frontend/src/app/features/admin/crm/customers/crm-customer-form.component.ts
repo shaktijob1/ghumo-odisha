@@ -7,17 +7,7 @@ import { AdminCrmService } from '../../../../core/services/admin-crm.service';
 import { AdminTripService } from '../../../../core/services/admin-trip.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { AdminTripListItem } from '../../../../core/models/trip.model';
-import {
-  CrmAdminUser,
-  CrmDeparture,
-  CrmDuplicateCheck,
-  CrmEnquiryStatuses,
-  CrmStatus,
-  CrmStatusLabels,
-  LeadSource,
-  LeadSourceLabels,
-  LeadSources,
-} from '../../../../core/models/crm.model';
+import { CrmAdminUser, CrmDeparture, CrmDuplicateCheck, CrmEnquiryStatuses, CrmStatus, CrmStatusLabels, LeadSource, LeadSourceLabels, LeadSources, CrmTripOption, CrmDepartureOption } from '../../../../core/models/crm.model';
 import { StatePanelComponent } from '../../../../shared/components/state-panel.component';
 import { apiErrorMessage } from '../../../../shared/utils/api-error';
 import { formatPhone } from '../crm-utils';
@@ -64,8 +54,8 @@ export class CrmCustomerFormComponent implements OnInit {
   readonly checkingPhone = signal(false);
   /** A website sign-in uses the mobile as the login, so the CRM can't change it. */
   readonly phoneLocked = signal(false);
-  readonly trips = signal<AdminTripListItem[]>([]);
-  readonly departures = signal<CrmDeparture[]>([]);
+  readonly trips = signal<CrmTripOption[]>([]);
+  readonly departures = signal<CrmDepartureOption[]>([]);
   readonly admins = signal<CrmAdminUser[]>([]);
 
   readonly form = this.fb.group({
@@ -109,7 +99,7 @@ export class CrmCustomerFormComponent implements OnInit {
       if (tripId) queueMicrotask(() => this.form.controls.tripId.setValue(tripId));
     }
 
-    this.tripService.getTrips(1, 100, undefined, TripStatus.Active).subscribe({ next: (r) => this.trips.set(r.items), error: () => undefined });
+    this.crm.lookupTrips(true).subscribe({ next: (r) => this.trips.set(r), error: () => undefined });
     this.crm.admins().subscribe({ next: (a) => this.admins.set(a), error: () => undefined });
 
     // Duplicate check as soon as the number is a complete mobile — before the admin fills the rest in.
@@ -135,10 +125,10 @@ export class CrmCustomerFormComponent implements OnInit {
       this.form.controls.tripDateSlotId.setValue(null);
       this.departures.set([]);
       if (tripId) {
-        this.crm.departures({ tripId, pageSize: 100 }).subscribe({
+        this.crm.lookupDepartures(tripId).subscribe({
           next: (r) => {
-            this.departures.set(r.items);
-            if (this.pendingSlotId && r.items.some((d) => d.tripDateSlotId === this.pendingSlotId)) this.form.controls.tripDateSlotId.setValue(this.pendingSlotId);
+            this.departures.set(r);
+            if (this.pendingSlotId && r.some((d) => d.tripDateSlotId === this.pendingSlotId)) this.form.controls.tripDateSlotId.setValue(this.pendingSlotId);
             this.pendingSlotId = null;
           },
           error: () => undefined,
@@ -166,7 +156,7 @@ export class CrmCustomerFormComponent implements OnInit {
     this.form.controls.expectedAmount.setValue(slot && travellers > 0 ? slot.currentPrice * travellers : null, { emitEvent: false });
   }
 
-  selectedDeparture(): CrmDeparture | undefined {
+  selectedDeparture(): CrmDepartureOption | undefined {
     return this.departures().find((d) => d.tripDateSlotId === this.form.controls.tripDateSlotId.value);
   }
 

@@ -38,7 +38,7 @@
             <select class="inp" [ngModel]="slotId()" (ngModelChange)="onSlotChange($event)">
               <option [ngValue]="null">All departures ({{ t.departures.length }})</option>
               @for (d of t.departures; track d.tripDateSlotId) {
-                <option [ngValue]="d.tripDateSlotId">{{ d.startDate | date:'d MMM y' }} → {{ d.endDate | date:'d MMM' }} · {{ d.bookings }} booking{{ d.bookings === 1 ? '' : 's' }}</option>
+                <option [ngValue]="d.tripDateSlotId">{{ d.tripDateSlotId === 0 ? 'Custom dates · ' : '' }}{{ d.startDate | date:'d MMM y' }} → {{ d.endDate | date:'d MMM' }} · {{ d.bookings }} booking{{ d.bookings === 1 ? '' : 's' }}</option>
               }
             </select>
           </label>

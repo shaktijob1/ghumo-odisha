@@ -5,6 +5,7 @@ import { TripSummary, UpcomingSlot } from '../../core/models/trip.model';
 import { TripBookingState } from '../../core/models/enums.model';
 import { ImageUrlPipe } from '../pipes/image-url.pipe';
 import { tripPath } from '../utils/trip-path';
+import { PER_SEAT_ADVANCE } from './booking-price-summary.component';
 
 @Component({
   selector: 'app-trip-card',
@@ -281,8 +282,8 @@ export class TripCardComponent implements OnInit, OnDestroy {
   }
 
   // No per-trip advance-booking amount exists on TripSummary yet; this mirrors
-  // the flat ₹99 offer the dealbanner already showed unconditionally before this change.
-  readonly advanceAmount = 99;
+  // the flat booking-amount offer the dealbanner already showed unconditionally before this change.
+  readonly advanceAmount = PER_SEAT_ADVANCE;
   readonly showAdvanceBadge = true;
 
   get shortDuration(): string {

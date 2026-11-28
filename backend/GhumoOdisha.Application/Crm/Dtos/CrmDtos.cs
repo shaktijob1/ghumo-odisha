@@ -77,7 +77,11 @@ public record CrmCustomerBookingDto(
     decimal Total,
     decimal Paid,
     decimal Balance,
-    DateTime CreatedAt);
+    DateTime CreatedAt,
+    // "Choose your own dates" booking: its end date and length in nights.
+    bool IsCustom = false,
+    DateOnly? EndDate = null,
+    int? CustomNights = null);
 
 public record CrmDuplicateCheckDto(
     bool Exists,
@@ -172,7 +176,9 @@ public record CrmTripInterestFilter(
     int? Month = null,
     string? Search = null,
     int Page = 1,
-    int PageSize = 50);
+    int PageSize = 50,
+    /// <summary>CRM agent scope: only customers assigned to this admin user (set by the API, not the client).</summary>
+    int? ScopeAdminUserId = null);
 
 public record CreateTripInterestRequest(
     int CustomerId,
@@ -208,7 +214,9 @@ public record CrmFollowUpFilter(
     int? TripId = null,
     int? CustomerId = null,
     int Page = 1,
-    int PageSize = 50);
+    int PageSize = 50,
+    /// <summary>CRM agent scope: only customers assigned to this admin user (set by the API, not the client).</summary>
+    int? ScopeAdminUserId = null);
 
 public record CrmFollowUpDto(
     int CrmFollowUpId,
@@ -276,7 +284,9 @@ public record CrmCommunicationFilter(
     DateOnly? To = null,
     int? AdminUserId = null,
     int Page = 1,
-    int PageSize = 50);
+    int PageSize = 50,
+    /// <summary>CRM agent scope: only customers assigned to this admin user (set by the API, not the client).</summary>
+    int? ScopeAdminUserId = null);
 
 public record CrmCommunicationDto(
     int CrmCommunicationId,

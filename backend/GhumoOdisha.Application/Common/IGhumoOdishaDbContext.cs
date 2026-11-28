@@ -24,6 +24,10 @@ public interface IGhumoOdishaDbContext
     DbSet<ItineraryDay> ItineraryDays { get; }
     DbSet<ItineraryPoint> ItineraryPoints { get; }
     DbSet<TripDateSlot> TripDateSlots { get; }
+    DbSet<TripCustomDuration> TripCustomDurations { get; }
+    DbSet<TripCustomPriceBand> TripCustomPriceBands { get; }
+    DbSet<PushSubscription> PushSubscriptions { get; }
+    DbSet<PushNotification> PushNotifications { get; }
     DbSet<Booking> Bookings { get; }
     DbSet<BookingPayment> BookingPayments { get; }
     DbSet<BookingTraveller> BookingTravellers { get; }

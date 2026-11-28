@@ -25,7 +25,7 @@
         <button type="button" class="btn sm ghost" (click)="logOpen.set(true)">Log a contact</button>
         <a class="btn sm ghost" [routerLink]="['/admin/crm/customers', c.customerId, 'edit']">Edit</a>
         <button type="button" class="btn sm ghost" (click)="interestDialogOpen.set(true)">+ Trip interest</button>
-        <a class="btn sm" routerLink="/admin/bookings/add" [queryParams]="bookingParams(null)">Create booking</a>
+        <a class="btn sm" [routerLink]="['/admin/crm/customers', c.customerId, 'book']" [queryParams]="bookingParams(null)">Create booking</a>
       </div>
     </div>
 
@@ -150,7 +150,11 @@
                       </span>
                     }
                     @if (i.bookingId) {
-                      <a class="linkbtn" style="padding:0" [routerLink]="['/admin/bookings', i.bookingId]">{{ i.bookingReference }} · ₹{{ i.bookingPaid | number: '1.0-0' }} paid</a>
+                      @if (isCrmAgent()) {
+                        <span class="note">{{ i.bookingReference }} · ₹{{ i.bookingPaid | number: '1.0-0' }} paid</span>
+                      } @else {
+                        <a class="linkbtn" style="padding:0" [routerLink]="['/admin/bookings', i.bookingId]">{{ i.bookingReference }} · ₹{{ i.bookingPaid | number: '1.0-0' }} paid</a>
+                      }
                     }
                     <span class="grow"></span>
                     @if (c.phoneNumber && c.whatsAppAvailable) {
@@ -158,7 +162,7 @@
                     }
                     <button type="button" class="linkbtn" (click)="stageDialog.set({ interest: i })">Change stage</button>
                     @if (isOpenInterest(i)) {
-                      <a class="linkbtn" routerLink="/admin/bookings/add" [queryParams]="bookingParams(i)">Convert to booking</a>
+                      <a class="linkbtn" [routerLink]="['/admin/crm/customers', customerId, 'book']" [queryParams]="bookingParams(i)">Convert to booking</a>
                     }
                     @if (!i.bookingId) {
                       <button type="button" class="linkbtn crm-del" (click)="deleteTarget.set(i)">Remove</button>
@@ -181,8 +185,13 @@
                 <tbody>
                   @for (b of c.bookings; track b.bookingId) {
                     <tr>
-                      <td><a class="linkbtn" style="padding:0" [routerLink]="['/admin/bookings', b.bookingId]">{{ b.reference }}</a></td>
-                      <td>{{ b.tripTitle }}<span class="sub2">{{ b.startDate | date: 'd MMM y' }}</span></td>
+                      <td>
+                        @if (isCrmAgent()) { <b>{{ b.reference }}</b> } @else { <a class="linkbtn" style="padding:0" [routerLink]="['/admin/bookings', b.bookingId]">{{ b.reference }}</a> }
+                      </td>
+                      <td>
+                        {{ b.tripTitle }}@if (b.isCustom) { <span class="badge wait" style="margin-left:6px">Custom · {{ b.customNights }}N</span> }
+                        <span class="sub2">{{ b.startDate | date: 'd MMM y' }}@if (b.isCustom && b.endDate) { → {{ b.endDate | date: 'd MMM y' }} }</span>
+                      </td>
                       <td class="num">{{ b.seats }}</td>
                       <td class="num">₹{{ b.paid | number: '1.0-0' }}</td>
                       <td class="num">₹{{ b.balance | number: '1.0-0' }}</td>

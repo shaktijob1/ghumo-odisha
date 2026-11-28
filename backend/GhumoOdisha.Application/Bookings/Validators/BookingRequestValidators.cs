@@ -122,8 +122,21 @@ public class CreateManualBookingRequestValidator : AbstractValidator<CreateManua
             .When(x => !string.IsNullOrWhiteSpace(x.NewCustomerEmail));
 
         RuleFor(x => x.TripId).GreaterThan(0);
-        RuleFor(x => x.TripDateSlotId).GreaterThan(0);
+        // Either a fixed departure or custom dates (length + start date), never both.
+        RuleFor(x => x.TripDateSlotId).GreaterThan(0).When(x => x.CustomNights is null)
+            .WithMessage("Choose a date, or choose custom dates.");
+        RuleFor(x => x.CustomStartDate).NotNull().When(x => x.CustomNights is not null)
+            .WithMessage("Choose the custom start date.");
+        RuleFor(x => x.TripDateSlotId).Null().When(x => x.CustomNights is not null)
+            .WithMessage("Choose either a fixed date or custom dates, not both.");
+        RuleFor(x => x).Must(x => (x.MaleCount ?? 0) + (x.FemaleCount ?? 0) == x.NumberOfSeats)
+            .When(x => x.MaleCount is not null || x.FemaleCount is not null)
+            .WithMessage("Gents + ladies must add up to the number of travellers.");
         RuleFor(x => x.NumberOfSeats).GreaterThan(0);
+        RuleFor(x => x.Rooms).InclusiveBetween(1, 50).When(x => x.Rooms.HasValue)
+            .WithMessage("Rooms must be between 1 and 50.");
+        RuleFor(x => x.Rooms).LessThanOrEqualTo(x => x.NumberOfSeats).When(x => x.Rooms.HasValue)
+            .WithMessage("There can't be more rooms than travellers.");
         RuleFor(x => x.AmountPaid).GreaterThan(0)
             .WithMessage("Enter the amount the customer has paid — a booking is only created once it's paid.");
         RuleFor(x => x.PaymentMethod).IsInEnum();

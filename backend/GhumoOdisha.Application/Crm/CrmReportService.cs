@@ -156,8 +156,9 @@ public class CrmReportService(IGhumoOdishaDbContext db, ICrmFollowUpService foll
         var firstDay = CrmPeriod.FirstDay(year, month);
         var lastDay = firstDay.AddMonths(1).AddDays(-1);
         var completed = await db.Bookings.AsNoTracking()
-            .CountAsync(b => b.BookingStatus == BookingStatus.Completed && b.TripDateSlot != null
-                          && b.TripDateSlot.EndDate >= firstDay && b.TripDateSlot.EndDate <= lastDay, cancellationToken);
+            .CountAsync(b => b.BookingStatus == BookingStatus.Completed
+                          && ((b.TripDateSlot != null && b.TripDateSlot.EndDate >= firstDay && b.TripDateSlot.EndDate <= lastDay)
+                              || (b.IsCustom && b.CustomEndDate >= firstDay && b.CustomEndDate <= lastDay)), cancellationToken);
 
         var topTrips = await confirmed
             .GroupBy(b => new { b.TripId, b.Trip.Title })

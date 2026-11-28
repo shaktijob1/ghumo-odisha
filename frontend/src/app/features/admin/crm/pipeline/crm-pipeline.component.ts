@@ -6,18 +6,7 @@ import { AdminCrmService } from '../../../../core/services/admin-crm.service';
 import { AdminTripService } from '../../../../core/services/admin-trip.service';
 import { ToastService } from '../../../../core/services/toast.service';
 import { AdminTripListItem } from '../../../../core/models/trip.model';
-import {
-  CrmDeparture,
-  CrmEnquiryStatuses,
-  CrmPipelineColumn,
-  CrmStatus,
-  CrmStatusLabels,
-  CrmStatusTone,
-  CrmTripInterest,
-  LeadSource,
-  LeadSourceLabels,
-  LeadSources,
-} from '../../../../core/models/crm.model';
+import { CrmDeparture, CrmEnquiryStatuses, CrmPipelineColumn, CrmStatus, CrmStatusLabels, CrmStatusTone, CrmTripInterest, LeadSource, LeadSourceLabels, LeadSources, CrmTripOption, CrmDepartureOption } from '../../../../core/models/crm.model';
 import { StatePanelComponent } from '../../../../shared/components/state-panel.component';
 import { apiErrorMessage } from '../../../../shared/utils/api-error';
 import { dueState } from '../crm-utils';
@@ -57,8 +46,8 @@ export class CrmPipelineComponent implements OnInit {
 
   readonly state = signal<'loading' | 'ready' | 'error'>('loading');
   readonly columns = signal<CrmPipelineColumn[]>([]);
-  readonly trips = signal<AdminTripListItem[]>([]);
-  readonly departures = signal<CrmDeparture[]>([]);
+  readonly trips = signal<CrmTripOption[]>([]);
+  readonly departures = signal<CrmDepartureOption[]>([]);
   readonly dragging = signal<CrmTripInterest | null>(null);
   readonly dropTarget = signal<CrmStatus | null>(null);
   readonly moving = signal<number | null>(null);
@@ -73,7 +62,7 @@ export class CrmPipelineComponent implements OnInit {
     this.tripId = num(q.get('tripId'));
     this.tripDateSlotId = this.tripId ? num(q.get('tripDateSlotId')) : null;
     this.source = num(q.get('source')) as LeadSource | null;
-    this.tripService.getTrips(1, 100).subscribe({ next: (r) => this.trips.set(r.items), error: () => undefined });
+    this.crm.lookupTrips().subscribe({ next: (r) => this.trips.set(r), error: () => undefined });
     if (this.tripId) this.loadDepartures();
     this.load();
   }
@@ -172,8 +161,8 @@ export class CrmPipelineComponent implements OnInit {
   }
 
   private loadDepartures(): void {
-    this.crm.departures({ tripId: this.tripId, includePast: true, pageSize: 100 }).subscribe({
-      next: (r) => this.departures.set(r.items),
+    this.crm.lookupDepartures(this.tripId!, true).subscribe({
+      next: (r) => this.departures.set(r),
       error: () => this.departures.set([]),
     });
   }

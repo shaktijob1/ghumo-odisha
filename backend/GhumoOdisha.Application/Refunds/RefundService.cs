@@ -63,7 +63,7 @@ public class RefundService(
         r.Booking.Customer.Email,
         r.Booking.Trip.Title,
         // A deleted date detaches its bookings (TripDateSlot null) — fall back to the date it was for.
-        r.Booking.TripDateSlot != null ? r.Booking.TripDateSlot.StartDate : r.Booking.RemovedSlotStartDate ?? default,
+        r.Booking.TripDateSlot != null ? r.Booking.TripDateSlot.StartDate : r.Booking.CustomStartDate ?? r.Booking.RemovedSlotStartDate ?? default,
         r.Booking.NumberOfSeats,
         r.Booking.CancellationReason,
         r.Booking.CancelledAt);

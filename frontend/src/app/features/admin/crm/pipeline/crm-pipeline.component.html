@@ -78,7 +78,7 @@
                       @if (s !== card.status) { <option [value]="s">{{ statusLabels[s] }}</option> }
                     }
                   </select>
-                  <a class="linkbtn" routerLink="/admin/bookings/add" [queryParams]="bookingParams(card)">Convert</a>
+                  <a class="linkbtn" [routerLink]="['/admin/crm/customers', card.customerId, 'book']" [queryParams]="bookingParams(card)">Convert</a>
                 }
               </div>
             </article>

@@ -1,6 +1,7 @@
 import { Routes } from '@angular/router';
 import { adminGuard } from './core/guards/admin.guard';
-import { carsEnabledGuard } from './core/guards/cars-enabled.guard';
+import { adminAreaGuard } from './core/guards/admin-area.guard';
+import { adminCarsEnabledGuard, carsEnabledGuard } from './core/guards/cars-enabled.guard';
 import { customerGuard } from './core/guards/customer.guard';
 import { driverGuard } from './core/guards/driver.guard';
 
@@ -87,6 +88,8 @@ export const routes: Routes = [
     data: { noindex: true },
     loadComponent: () => import('./layouts/admin-layout/admin-layout.component').then((m) => m.AdminLayoutComponent),
     canActivate: [adminGuard],
+    // CRM agents only reach their CRM pages; every other admin page sends them to their customers.
+    canActivateChild: [adminAreaGuard],
     children: [
       {
         path: 'dashboard',
@@ -122,6 +125,7 @@ export const routes: Routes = [
       },
       {
         path: 'holidays',
+        canActivate: [adminCarsEnabledGuard],
         loadComponent: () => import('./features/admin/holidays/admin-holidays.component').then((m) => m.AdminHolidaysComponent),
       },
       {
@@ -162,44 +166,64 @@ export const routes: Routes = [
         loadComponent: () => import('./features/admin/customers/customer-list.component').then((m) => m.CustomerListComponent),
       },
       {
+        path: 'notifications',
+        title: 'Notifications · Ghumo Odisha',
+        loadComponent: () => import('./features/admin/notifications/notifications.component').then((m) => m.NotificationsComponent),
+      },
+      {
+        path: 'team',
+        title: 'Team · Ghumo Odisha',
+        loadComponent: () => import('./features/admin/team/team.component').then((m) => m.TeamComponent),
+      },
+      {
         path: 'logs',
         loadComponent: () => import('./features/admin/logs/logs.component').then((m) => m.LogsComponent),
       },
       // Cars module: driver / car / pricing approvals and car bookings with their ₹ refunds.
+      // Cars and Holidays redirect to the dashboard while appsettings Features:HideCarsAndHolidays is on.
       {
         path: 'drivers',
+        canActivate: [adminCarsEnabledGuard],
         loadComponent: () => import('./features/admin/cars/driver-list.component').then((m) => m.AdminDriverListComponent),
       },
       {
         path: 'drivers/:id',
+        canActivate: [adminCarsEnabledGuard],
         loadComponent: () => import('./features/admin/cars/driver-detail.component').then((m) => m.AdminDriverDetailComponent),
       },
       {
         path: 'cars',
+        canActivate: [adminCarsEnabledGuard],
         loadComponent: () => import('./features/admin/cars/car-list.component').then((m) => m.AdminCarListComponent),
       },
       {
         path: 'cars/new',
+        canActivate: [adminCarsEnabledGuard],
         loadComponent: () => import('./features/admin/cars/car-new.component').then((m) => m.AdminCarNewComponent),
       },
       {
         path: 'cars/pricing',
+        canActivate: [adminCarsEnabledGuard],
         loadComponent: () => import('./features/admin/cars/pricing-queue.component').then((m) => m.AdminPricingQueueComponent),
       },
       {
         path: 'cars/:id',
+        canActivate: [adminCarsEnabledGuard],
         loadComponent: () => import('./features/admin/cars/car-detail.component').then((m) => m.AdminCarDetailComponent),
       },
       {
         path: 'service-areas',
+        canActivate: [adminCarsEnabledGuard],
         loadComponent: () => import('./features/admin/cars/service-areas.component').then((m) => m.AdminServiceAreasComponent),
       },
       {
         path: 'car-bookings',
+        canActivate: [adminCarsEnabledGuard],
         loadComponent: () => import('./features/admin/cars/car-booking-list.component').then((m) => m.AdminCarBookingListComponent),
       },
       {
         path: 'car-bookings/:id',
+        canActivate: [adminCarsEnabledGuard],
         loadComponent: () =>
           import('./features/admin/cars/car-booking-detail.component').then((m) => m.AdminCarBookingDetailComponent),
       },

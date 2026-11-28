@@ -3,7 +3,7 @@
   <header class="atop">
     <button type="button" class="atop-menu" aria-label="Open menu" [attr.aria-expanded]="menuOpen()" aria-controls="admin-nav" (click)="menuOpen.set(true)">
       <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"></path></svg>
-      @if (refunds.pendingCount() + cars.pendingApprovals() + cars.refundsPending() > 0) { <span class="atop-dot" aria-hidden="true"></span> }
+      @if (!isCrmAgent() && hasPending()) { <span class="atop-dot" aria-hidden="true"></span> }
     </button>
     <div class="logo">Ghumo <em>Odisha</em> <span class="atop-tag">Admin</span></div>
   </header>
@@ -17,12 +17,15 @@
       </button>
     </div>
 
-    @for (item of mainNav; track item.route) {
+    @if (!isCrmAgent()) {
+    @for (item of mainNav(); track item.route) {
       <a [routerLink]="item.route" routerLinkActive="on" class="anav" [style.--ic]="item.color">
         <span class="anav-ic"><app-admin-nav-icon [name]="item.icon"></app-admin-nav-icon></span>
         <span class="anav-lbl">{{ item.label }}</span>
         @if (item.route === '/admin/refunds' && refunds.pendingCount() > 0) { <span class="badge wait anav-badge">{{ refunds.pendingCount() }}</span> }
       </a>
+    }
+
     }
 
     <!-- CRM and Cars are their own coloured sections, so they're easy to tell apart from the main menu. -->
@@ -31,13 +34,15 @@
         <app-admin-nav-icon name="customers"></app-admin-nav-icon>
         CRM
       </div>
-      @for (item of crmNav; track item.route) {
+      @for (item of visibleCrmNav(); track item.route) {
         <a [routerLink]="item.route" routerLinkActive="on" [routerLinkActiveOptions]="{ exact: item.exact ?? false }" class="anav" [style.--ic]="item.color">
           <span class="anav-ic"><app-admin-nav-icon [name]="item.icon"></app-admin-nav-icon></span>
           <span class="anav-lbl">{{ item.label }}</span>
         </a>
       }
     </div>
+    <!-- Hidden while appsettings Features:HideCarsAndHolidays is on. -->
+    @if (!hideCarsAndHolidays() && !isCrmAgent()) {
     <div class="aside-sec cars" role="group" aria-label="Cars">
       <div class="aside-group">
         <app-admin-nav-icon name="car"></app-admin-nav-icon>
@@ -52,12 +57,13 @@
         </a>
       }
     </div>
+    }
 
     <div class="who">
       <span class="who-av" aria-hidden="true">{{ (auth.currentAdmin()?.username ?? 'A').charAt(0).toUpperCase() }}</span>
       <div>
         <b>{{ auth.currentAdmin()?.username }}</b>
-        <span>Administrator</span>
+        <span>{{ isCrmAgent() ? 'CRM agent' : 'Administrator' }}</span>
       </div>
       <button type="button" class="signout" (click)="signOut()">Sign out</button>
     </div>

@@ -9,16 +9,20 @@ import { TRIP_CATEGORIES } from '../../../shared/utils/trip-categories';
 import { toLocalDateKey } from '../../../shared/utils/date-key';
 import { BookingStateSwitchComponent } from './booking-state-switch.component';
 import { TripAboutEditorComponent } from './trip-about-editor.component';
+import { TripCustomPricingComponent } from './trip-custom-pricing.component';
 import { AdminDestinationListItem } from '../../../core/models/destination.model';
 import { TripStatus } from '../../../core/models/enums.model';
 import { ToastService } from '../../../core/services/toast.service';
 import { StatePanelComponent } from '../../../shared/components/state-panel.component';
 import { ImageUrlPipe } from '../../../shared/pipes/image-url.pipe';
 
+/** A date range being added or edited. */
+type SlotDraft = { startDate: string; endDate: string; totalSeats: number; pricePerPerson: number | null; overnightTravel: boolean };
+
 @Component({
   selector: 'app-trip-form',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterLink, StatePanelComponent, ImageUrlPipe, BookingStateSwitchComponent, TripAboutEditorComponent],
+  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterLink, StatePanelComponent, ImageUrlPipe, BookingStateSwitchComponent, TripAboutEditorComponent, TripCustomPricingComponent],
   templateUrl: './trip-form.component.html',
   styles: `
     .places-chips { gap: 8px; margin: 4px 0 8px; }
@@ -30,6 +34,14 @@ import { ImageUrlPipe } from '../../../shared/pipes/image-url.pipe';
     .bstate { border-left: 4px solid var(--accent); }
     .slot-f { grid-template-columns: repeat(4, minmax(0, 1fr)); }
     .slot-f.slot-add { grid-template-columns: repeat(4, minmax(0, 1fr)) auto; }
+    .itn-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 4px 0 14px; }
+    .itn-tab { border: 1px solid var(--line); border-radius: 999px; background: #fff; padding: 7px 14px; font: inherit; font-size: 12.5px; font-weight: 600; color: var(--ink); cursor: pointer; }
+    .itn-tab.on { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .itn-add { display: inline-flex; gap: 6px; align-items: center; margin-left: auto; }
+    .itn-add .inp { width: auto; min-width: 190px; }
+    .ovn { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0 0; font-size: 12.5px; color: var(--muted); cursor: pointer; }
+    .ovn input { width: 16px; height: 16px; margin-top: 1px; accent-color: var(--accent); flex-shrink: 0; }
+    .ovn b { color: var(--ink); }
     @media (max-width: 900px) { .slot-f, .slot-f.slot-add { grid-template-columns: 1fr 1fr; } }
     @media (max-width: 520px) { .slot-f, .slot-f.slot-add { grid-template-columns: 1fr; } }
     @media (max-width: 640px) { .pk-row .sel[style*="width:110px"] { width: auto !important; } }
@@ -94,14 +106,59 @@ export class TripFormComponent implements OnInit {
   newHighlightFile: File | null = null;
 
   // add-date-slot draft
-  newSlot: { startDate: string; endDate: string; totalSeats: number; pricePerPerson: number | null } = { startDate: '', endDate: '', totalSeats: 10, pricePerPerson: null };
+  newSlot: SlotDraft = { startDate: '', endDate: '', totalSeats: 10, pricePerPerson: null, overnightTravel: false };
 
   // inline edit of a saved date slot
   readonly editingSlotId = signal<number | null>(null);
-  slotDraft: { startDate: string; endDate: string; totalSeats: number; pricePerPerson: number | null } = { startDate: '', endDate: '', totalSeats: 0, pricePerPerson: null };
+  slotDraft: SlotDraft = { startDate: '', endDate: '', totalSeats: 0, pricePerPerson: null, overnightTravel: false };
 
   // add-itinerary-day draft
   newDay = { dayNumber: 1, title: '', description: '' };
+
+  // ---------- Itineraries per length: the main one (null) and any "N Nights / N+1 Days" ones ----------
+  /** The itinerary being edited: null = main, else its nights. */
+  readonly itineraryNights = signal<number | null>(null);
+  /** Lengths added with "+ Add a length" that have no days yet. */
+  readonly extraLengths = signal<number[]>([]);
+  readonly lengthChoices = Array.from({ length: 10 }, (_, i) => i + 1);
+  newLengthNights: number | null = null;
+
+  lengthLabel(nights: number): string {
+    return `${nights} ${nights === 1 ? 'Night' : 'Nights'} / ${nights + 1} Days`;
+  }
+
+  /** Every itinerary of the trip: the main one, then each length that has days (or was just added). */
+  itineraryLengths(t: AdminTripDetail): number[] {
+    const set = new Set<number>(this.extraLengths());
+    for (const d of t.itineraryDays) if (d.nights) set.add(d.nights);
+    return [...set].sort((a, b) => a - b);
+  }
+
+  daysFor(t: AdminTripDetail): ItineraryDay[] {
+    const nights = this.itineraryNights();
+    return t.itineraryDays.filter((d) => (d.nights ?? null) === nights);
+  }
+
+  selectItinerary(nights: number | null): void {
+    this.itineraryNights.set(nights);
+    this.editingDayId.set(null);
+    this.suggestNextDay();
+  }
+
+  addLength(): void {
+    const n = this.newLengthNights;
+    if (!n) return;
+    if (!this.extraLengths().includes(n)) this.extraLengths.set([...this.extraLengths(), n]);
+    this.newLengthNights = null;
+    this.selectItinerary(n);
+  }
+
+  /** Next free day number in the itinerary being edited (Day 1 when it's empty), unless a day is half-typed. */
+  private suggestNextDay(): void {
+    const t = this.trip();
+    if (!t || this.newDay.title || this.newDay.description) return;
+    this.newDay.dayNumber = Math.max(0, ...this.daysFor(t).map((d) => d.dayNumber)) + 1;
+  }
 
   // add-point draft, keyed by dayId
   newPoint: Record<number, { time: string; description: string }> = {};
@@ -190,9 +247,7 @@ export class TripFormComponent implements OnInit {
           if (!draft.time && !draft.description) draft.time = this.nextPointTime(day);
         }
         // Suggest the next free day number (Day 1 when empty) unless a new day is half-typed.
-        if (!this.newDay.title && !this.newDay.description) {
-          this.newDay.dayNumber = Math.max(0, ...t.itineraryDays.map((d) => d.dayNumber)) + 1;
-        }
+        this.suggestNextDay();
         this.form.patchValue({
           title: t.title,
           description: t.description,
@@ -326,14 +381,43 @@ export class TripFormComponent implements OnInit {
    * Picking a start date fills (or fixes) the end date: start + the itinerary's length, so the end
    * date's calendar opens on the right month instead of today's and is usually already right.
    */
-  onStartDateChange(draft: { startDate: string; endDate: string }): void {
+  onStartDateChange(draft: SlotDraft): void {
     if (!draft.startDate) return;
     if (!draft.endDate || draft.endDate < draft.startDate) {
-      const days = Math.max(1, Math.max(0, ...(this.trip()?.itineraryDays ?? []).map((d) => d.dayNumber)));
+      // The main itinerary's length (the per-length itineraries are for custom dates).
+      const days = Math.max(1, Math.max(0, ...(this.trip()?.itineraryDays ?? []).filter((d) => !d.nights).map((d) => d.dayNumber)));
       const end = new Date(`${draft.startDate}T00:00:00`);
-      end.setDate(end.getDate() + days - 1);
+      // Overnight travel adds the night out and the night back: 2 trip days from the 10th → back on the 13th.
+      end.setDate(end.getDate() + days - 1 + (draft.overnightTravel ? 2 : 0));
       draft.endDate = toLocalDateKey(end);
     }
+  }
+
+  /** Ticking / unticking overnight travel moves the return date by the two road nights. */
+  onOvernightChange(draft: SlotDraft, overnight: boolean): void {
+    if (draft.endDate && draft.startDate) {
+      const end = new Date(`${draft.endDate}T00:00:00`);
+      end.setDate(end.getDate() + (overnight ? 2 : -2));
+      const key = toLocalDateKey(end);
+      draft.endDate = key < draft.startDate ? draft.startDate : key;
+    }
+    draft.overnightTravel = overnight;
+  }
+
+  /** "1 Night / 2 Days · trip days 11–12 Dec" for a date range (overnight travel doesn't count the road nights). */
+  slotSummary(draft: { startDate: string; endDate: string; overnightTravel?: boolean }): string {
+    if (!draft.startDate || !draft.endDate || draft.endDate < draft.startDate) return '';
+    const day = (iso: string, add = 0) => {
+      const d = new Date(`${iso}T00:00:00`);
+      d.setDate(d.getDate() + add);
+      return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }).replace('Sept', 'Sep');
+    };
+    const calendarNights = Math.round((Date.parse(draft.endDate) - Date.parse(draft.startDate)) / 86_400_000);
+    const nights = Math.max(0, calendarNights - (draft.overnightTravel ? 2 : 0));
+    const label = `${nights} ${nights === 1 ? 'Night' : 'Nights'} / ${nights + 1} Days`;
+    if (!draft.overnightTravel) return label;
+    if (calendarNights < 2) return 'With overnight travel the return must be at least 2 days after leaving.';
+    return `${label} · trip days ${day(draft.startDate, 1)} – ${day(draft.endDate, -1)} · leaves ${day(draft.startDate)} night, back ${day(draft.endDate)} morning`;
   }
 
   /** Empty / non-numeric = not set; days and nights are whole numbers. */
@@ -385,7 +469,7 @@ export class TripFormComponent implements OnInit {
     this.tripService.addDateSlot(this.tripId, { ...this.newSlot, pricePerPerson: this.priceOrNull(this.newSlot.pricePerPerson) }).subscribe({
       next: () => {
         this.toast.success('Date slot added.');
-        this.newSlot = { startDate: '', endDate: '', totalSeats: this.newSlot.totalSeats, pricePerPerson: null };
+        this.newSlot = { startDate: '', endDate: '', totalSeats: this.newSlot.totalSeats, pricePerPerson: null, overnightTravel: this.newSlot.overnightTravel };
         this.loadTrip(this.tripId!, true);
       },
     });
@@ -397,7 +481,7 @@ export class TripFormComponent implements OnInit {
   }
 
   startEditDateSlot(s: DateSlot): void {
-    this.slotDraft = { startDate: s.startDate, endDate: s.endDate, totalSeats: s.totalSeats, pricePerPerson: s.slotPrice ?? null };
+    this.slotDraft = { startDate: s.startDate, endDate: s.endDate, totalSeats: s.totalSeats, pricePerPerson: s.slotPrice ?? null, overnightTravel: !!s.overnightTravel };
     this.editingSlotId.set(s.tripDateSlotId);
   }
 
@@ -437,7 +521,7 @@ export class TripFormComponent implements OnInit {
       return;
     }
 
-    this.tripService.addItineraryDay(this.tripId, this.newDay).subscribe({
+    this.tripService.addItineraryDay(this.tripId, { ...this.newDay, nights: this.itineraryNights() }).subscribe({
       next: () => {
         this.toast.success('Itinerary day added.');
         this.newDay = { dayNumber: this.newDay.dayNumber + 1, title: '', description: '' };

@@ -25,3 +25,71 @@
 .tdplaces { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 0; padding: 0; }
 .tdplaces li { display: inline-flex; align-items: center; gap: 6px; padding: 7px 12px; border: 1px solid var(--line); border-radius: var(--radius-pill); background: #fff; font-size: 13px; font-weight: 500; color: var(--ink); }
 .tdplaces svg { color: var(--orange); flex-shrink: 0; }
+
+/* Custom dates: the balance row follows "Pay now", so it keeps the plain row look. */
+.cdprice .bkprice-now + div { border-top: 1px dashed var(--line); }
+
+/* ---- "Choose your own dates" ---- */
+/* Fixed departures / Your own dates switch at the top of the booking popup's date step. */
+.cdmode { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; padding: 4px; margin: 0 0 14px; border-radius: var(--radius-control); background: #F1F3F4; }
+.cdmode-opt { display: grid; gap: 1px; padding: 9px 10px; border: none; border-radius: 10px; background: transparent; font: inherit; color: var(--ink); text-align: center; cursor: pointer; }
+.cdmode-opt b { font-size: 13.5px; font-weight: 600; }
+.cdmode-opt small { font-size: 11px; color: var(--muted); }
+.cdmode-opt.on { background: #fff; box-shadow: 0 1px 4px rgba(15, 20, 22, .12); }
+.cdmode-opt.on b { color: var(--accent); }
+.cdlbl { display: block; margin: 14px 0 8px; font-size: 12.5px; font-weight: 600; color: var(--ink); }
+.cddurs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.cddur { display: grid; gap: 2px; padding: 11px 6px; border: 1.5px solid var(--line); border-radius: var(--radius-control); background: #fff; font: inherit; color: var(--ink); text-align: center; cursor: pointer; }
+.cddur b { font-size: 14px; font-weight: 600; }
+.cddur small { font-size: 11.5px; color: var(--muted); }
+.cddur.on { border-color: var(--accent); background: var(--accent-soft); }
+.cddur.on b { color: var(--accent); }
+.cdhint { margin: 6px 2px 12px; font-size: 11.5px; color: var(--muted); }
+.cdtag { display: inline-flex; align-items: center; padding: 3px 10px; border-radius: var(--radius-pill); background: var(--wait-bg); color: var(--wait); font-size: 11.5px; font-weight: 600; }
+/* Trip page sidebar: the entry point next to the fixed departures. */
+.cdteaser { display: flex; align-items: center; gap: 12px; width: 100%; margin: 4px 0 6px; padding: 13px 14px; border: 1.5px dashed #BFDDD4; border-radius: var(--radius-card); background: var(--accent-soft); font: inherit; color: var(--ink); text-align: left; cursor: pointer; }
+.cdteaser:hover { border-color: var(--accent); }
+.cdteaser-ic { display: grid; place-items: center; flex-shrink: 0; width: 38px; height: 38px; border-radius: 50%; background: #fff; color: var(--accent); }
+.cdteaser-txt { flex: 1; min-width: 0; }
+.cdteaser-txt b { display: block; font-size: 14px; font-weight: 600; color: var(--accent); }
+.cdteaser-txt small { display: block; font-size: 11.5px; color: var(--muted); }
+.cdteaser-go { flex-shrink: 0; color: var(--accent); }
+
+/* ---- "Choose your own dates" highlight in the main column ---- */
+.cdhero { position: relative; display: flex; align-items: center; gap: 18px; margin: 18px 0; padding: 20px 22px; border-radius: var(--radius-card); background: linear-gradient(120deg, var(--accent) 0%, #138A72 60%, #1FA187 100%); color: #fff; box-shadow: 0 10px 28px rgba(15, 111, 92, .22); overflow: hidden; }
+.cdhero::after { content: ''; position: absolute; right: -40px; top: -40px; width: 160px; height: 160px; border-radius: 50%; background: rgba(255, 255, 255, .08); pointer-events: none; }
+.cdhero-tag { position: absolute; top: 12px; right: 14px; padding: 3px 10px; border-radius: var(--radius-pill); background: var(--orange); color: #fff; font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.cdhero-txt { flex: 1; min-width: 0; }
+.cdhero-txt h2 { margin: 0 0 4px; font-size: 19px; font-weight: 700; color: #fff; }
+.cdhero-txt p { margin: 0; font-size: 13px; line-height: 1.55; color: rgba(255, 255, 255, .9); }
+.cdhero-txt b { color: #fff; }
+/* The button keeps the site's orange call-to-action look, which stands out on the green. */
+.cdhero-btn { flex-shrink: 0; }
+@media (max-width: 640px) {
+  .cdhero { flex-direction: column; align-items: stretch; gap: 12px; padding: 18px 16px; }
+  .cdhero-txt h2 { font-size: 17px; padding-right: 48px; }
+  .cdhero-btn { width: 100%; }
+}
+
+/* Sidebar entry: stronger than a plain link — accent fill and a gentle pulse to draw the eye. */
+.cdteaser { border: 1.5px solid var(--accent); background: linear-gradient(120deg, #E6F2EE, #F3FAF7); box-shadow: 0 0 0 0 rgba(15, 111, 92, .35); animation: cdteaser-pulse 2.4s ease-out infinite; }
+.cdteaser-ic { background: var(--accent); color: #fff; }
+@keyframes cdteaser-pulse { 0% { box-shadow: 0 0 0 0 rgba(15, 111, 92, .35); } 70% { box-shadow: 0 0 0 10px rgba(15, 111, 92, 0); } 100% { box-shadow: 0 0 0 0 rgba(15, 111, 92, 0); } }
+@media (prefers-reduced-motion: reduce) { .cdteaser { animation: none; } }
+
+/* ---- Itinerary: one tab per trip length ---- */
+.itnsw { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 14px; }
+.itnsw-opt { padding: 8px 14px; border: 1.5px solid var(--line); border-radius: var(--radius-pill); background: #fff; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.itnsw-opt:hover { border-color: #BFDDD4; }
+.itnsw-opt.on { border-color: var(--accent); background: var(--accent); color: #fff; }
+
+/* ---- Departure cards: length and price ---- */
+.depmeta { grid-column: 1 / -1; margin-top: -2px; padding-top: 8px; border-top: 1px dashed var(--line); font-size: 11.5px; color: var(--muted); text-align: left; }
+.depmeta b { color: var(--accent); font-weight: 700; }
+
+/* ---- WhatsApp about this trip ---- */
+.wamodal { position: relative; width: min(440px, calc(100vw - 32px)); padding: 22px; }
+.wamodal .wa-close { position: absolute; top: 14px; right: 14px; }
+.wapersons { display: flex; align-items: center; gap: 12px; }
+.wamodal .btn.wa-go { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: #25D366; border-color: #25D366; color: #fff; }
+.wamodal .btn.wa-go:hover { background: #1EBE5A; border-color: #1EBE5A; }

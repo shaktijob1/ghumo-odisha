@@ -17,7 +17,22 @@ public class Booking
     public DateOnly? RemovedSlotStartDate { get; set; }
     public DateOnly? RemovedSlotEndDate { get; set; }
     public int? PickupPointId { get; set; }
+
+    // ---- "Choose your own dates" (custom) bookings: no departure slot, no seats taken from one ----
+    /// <summary>The group picked its own dates instead of a fixed departure (<see cref="TripDateSlotId"/> stays null).</summary>
+    public bool IsCustom { get; set; }
+    public DateOnly? CustomStartDate { get; set; }
+    /// <summary>Start + <see cref="CustomNights"/>.</summary>
+    public DateOnly? CustomEndDate { get; set; }
+    public int? CustomNights { get; set; }
+    /// <summary>The package price of the group-size band used (split equally → <see cref="AmountPerPerson"/>).</summary>
+    public decimal? CustomPackageTotal { get; set; }
+    public int? CustomBandMinPersons { get; set; }
+    public int? CustomBandMaxPersons { get; set; }
+
     public int NumberOfSeats { get; set; }
+    /// <summary>Rooms the organizer set on a manual booking; null = the usual one room per two travellers.</summary>
+    public int? RoomsOverride { get; set; }
     public Guid? ClientRequestId { get; set; }
     public decimal AmountPerPerson { get; set; }
     public decimal TotalAmount { get; set; }
@@ -68,9 +83,13 @@ public class Booking
     public TripDateSlot? TripDateSlot { get; set; }
     public PickupPoint? PickupPoint { get; set; }
 
-    /// <summary>Departure dates — from the loaded slot, or the kept copy once that slot was deleted.</summary>
-    public DateOnly StartDate => TripDateSlot?.StartDate ?? RemovedSlotStartDate ?? default;
-    public DateOnly EndDate => TripDateSlot?.EndDate ?? RemovedSlotEndDate ?? default;
+    /// <summary>Travel dates — from the loaded slot, the group's own (custom) dates, or the kept copy once the slot was deleted.</summary>
+    public DateOnly StartDate => TripDateSlot?.StartDate ?? CustomStartDate ?? RemovedSlotStartDate ?? default;
+    public DateOnly EndDate => TripDateSlot?.EndDate ?? CustomEndDate ?? RemovedSlotEndDate ?? default;
+
+    /// <summary>Overnight journey both ways (leave on the start night, back on the end morning) — the two road nights aren't trip nights.</summary>
+    public bool OvernightTravel => TripDateSlot?.OvernightTravel
+        ?? (IsCustom && CustomStartDate is { } s && CustomEndDate is { } e && e.DayNumber - s.DayNumber > CustomNights);
     public ICollection<BookingPayment> Payments { get; set; } = new List<BookingPayment>();
     public ICollection<BookingTraveller> Travellers { get; set; } = new List<BookingTraveller>();
     public ICollection<BookingEvent> Events { get; set; } = new List<BookingEvent>();

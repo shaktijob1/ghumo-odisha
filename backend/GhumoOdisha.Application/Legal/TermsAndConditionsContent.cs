@@ -8,7 +8,7 @@ namespace GhumoOdisha.Application.Legal;
 /// </summary>
 public static class TermsAndConditionsContent
 {
-    public const string Version = "1.2";
+    public const string Version = "1.3";
 
     public const string Text = """
         Ghumo Odisha — Trip Terms & Conditions
@@ -17,13 +17,13 @@ public static class TermsAndConditionsContent
         on behalf of yourself and every traveller included in your booking.
 
         1. Booking & Payment
-        A seat is held only once the booking amount of ₹99 per seat has been paid and the booking
+        A seat is held only once the booking amount of ₹499 per seat has been paid and the booking
         is confirmed by Ghumo Odisha. The remaining trip amount must be paid before departure as
         communicated by our team. Prices, seat availability, and trip details are always subject
         to final confirmation by Ghumo Odisha, regardless of what is shown at the time of request.
 
         2. Non-Refundable Booking Amount
-        The booking amount of ₹99 per seat is non-refundable under all circumstances, including
+        The booking amount of ₹499 per seat is non-refundable under all circumstances, including
         cancellation by the traveller, no-show, missed pickup, or removal from the trip.
 
         3. Cancellations & Refunds

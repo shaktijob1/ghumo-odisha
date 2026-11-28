@@ -3,9 +3,9 @@ import { Component, Input } from '@angular/core';
 import { roomsForSeats } from '../utils/rooms';
 
 /** Mirrors BookingPaymentService.PerSeatAdvanceAmount — display only; the API computes the real charge. */
-export const PER_SEAT_ADVANCE = 99;
+export const PER_SEAT_ADVANCE = 499;
 
-/** What "Pay now" will be for these seats — the same formula the API uses (coupon never lowers the ₹99/seat fee). */
+/** What "Pay now" will be for these seats — the same formula the API uses (coupon never lowers the ₹499/seat fee). */
 export function payNowFor(pricePerPerson: number, seats: number, couponDiscount: number): number {
   const effectiveTotal = Math.max(0, pricePerPerson * seats - couponDiscount);
   return Math.min(PER_SEAT_ADVANCE * seats, effectiveTotal);

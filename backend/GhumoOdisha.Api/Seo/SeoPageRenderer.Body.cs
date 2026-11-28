@@ -229,11 +229,14 @@ public partial class SeoPageRenderer
         if (t.PickupPoints.Count > 0) w.Raw("<li><span>Pickup from</span>").Text(t.PickupPoints[0].Location + (t.PickupPoints.Count > 1 ? $" +{t.PickupPoints.Count - 1} more" : "")).Raw("</li>");
         w.Raw("<li><span>Starting from</span>").Text($"{TripPageContent.Rupees(t.FromPrice)} / person").Raw("</li></ul>");
 
-        if (t.ItineraryDays.Count > 0)
+        // The main itinerary (or, if the trip only has per-length ones, the shortest) — not every length mixed together.
+        var mainNights = t.ItineraryDays.Any(d => d.Nights == null) ? null : t.ItineraryDays.Select(d => d.Nights).Min();
+        var itineraryDays = t.ItineraryDays.Where(d => d.Nights == mainNights).ToList();
+        if (itineraryDays.Count > 0)
         {
             w.Raw("<section class=\"ssr-sec\">").Tag("h2", "Day-wise itinerary")
-             .Tag("p", $"{t.ItineraryDays.Count} day{(t.ItineraryDays.Count == 1 ? "" : "s")} · timings may shift slightly with weather and traffic.", "ssr-muted");
-            foreach (var day in t.ItineraryDays)
+             .Tag("p", $"{itineraryDays.Count} day{(itineraryDays.Count == 1 ? "" : "s")} · timings may shift slightly with weather and traffic.", "ssr-muted");
+            foreach (var day in itineraryDays)
             {
                 w.Tag("h3", $"Day {day.DayNumber}: {day.Title}");
                 if (!string.IsNullOrWhiteSpace(day.Description)) w.Tag("p", day.Description);

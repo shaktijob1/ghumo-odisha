@@ -28,6 +28,20 @@ export const CRM_ROUTES: Routes = [
     loadComponent: () => import('./customers/crm-customer-detail.component').then((m) => m.CrmCustomerDetailComponent),
   },
   {
+    // "Create booking" from the CRM menu: pick one of your CRM customers or add a new one.
+    path: 'bookings/new',
+    title: 'Create booking · Ghumo Odisha',
+    data: { crm: true },
+    loadComponent: () => import('../bookings/booking-form.component').then((m) => m.BookingFormComponent),
+  },
+  {
+    // Phone / walk-in booking made from the customer's CRM page (the only way a CRM agent books).
+    path: 'customers/:id/book',
+    title: 'Create booking · Ghumo Odisha',
+    data: { crm: true },
+    loadComponent: () => import('../bookings/booking-form.component').then((m) => m.BookingFormComponent),
+  },
+  {
     path: 'customers/:id/edit',
     title: 'Edit customer · Ghumo Odisha',
     loadComponent: () => import('./customers/crm-customer-form.component').then((m) => m.CrmCustomerFormComponent),

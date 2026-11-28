@@ -58,7 +58,8 @@ public record CreateManualBookingRequest(
     string? NewCustomerPhoneNumber,
     string? NewCustomerEmail,
     int TripId,
-    int TripDateSlotId,
+    /// <summary>The fixed departure — or null for custom dates (CustomNights + CustomStartDate).</summary>
+    int? TripDateSlotId,
     int NumberOfSeats,
     decimal AmountPaid,
     PaymentMethod PaymentMethod,
@@ -66,7 +67,15 @@ public record CreateManualBookingRequest(
     BookingSource BookingSource,
     string? AdminNotes,
     /// <summary>Flat ₹ off the whole booking, given by the admin. The server subtracts it from the trip total it recomputes.</summary>
-    decimal DiscountAmount = 0);
+    decimal DiscountAmount = 0,
+    // "Choose your own dates" booked by the organizer: the length and the start (departure) date. The
+    // price comes from the trip's stored group-size bands for NumberOfSeats persons.
+    int? CustomNights = null,
+    DateOnly? CustomStartDate = null,
+    int? MaleCount = null,
+    int? FemaleCount = null,
+    /// <summary>Rooms allotted, chosen by the organizer; null = one room per two travellers.</summary>
+    int? Rooms = null);
 
 /// <summary>Customer asks for their booking invoice to be emailed to this address.</summary>
 public record EmailInvoiceRequest(string Email);

@@ -6,19 +6,10 @@ import { Subject, debounceTime } from 'rxjs';
 import { AdminCrmService } from '../../../../core/services/admin-crm.service';
 import { AdminTripService } from '../../../../core/services/admin-trip.service';
 import { AdminTripListItem } from '../../../../core/models/trip.model';
-import {
-  CrmAdminUser,
-  CrmCustomerListItem,
-  CrmStatus,
-  CrmStatusLabels,
-  CrmStatusTone,
-  CrmStatuses,
-  LeadSource,
-  LeadSourceLabels,
-  LeadSources,
-} from '../../../../core/models/crm.model';
+import { CrmAdminUser, CrmCustomerListItem, CrmStatus, CrmStatusLabels, CrmStatusTone, CrmStatuses, LeadSource, LeadSourceLabels, LeadSources, CrmTripOption } from '../../../../core/models/crm.model';
 import { StatePanelComponent } from '../../../../shared/components/state-panel.component';
 import { dueState, formatPhone } from '../crm-utils';
+import { AdminAuthService } from '../../../../core/services/admin-auth.service';
 
 function num(value: string | null): number | null {
   if (value === null || value === '') return null;
@@ -37,6 +28,8 @@ const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'Ju
 })
 export class CrmCustomerListComponent implements OnInit, OnDestroy {
   private readonly crm = inject(AdminCrmService);
+  /** CRM agents don't import leads (admin-only). */
+  readonly isCrmAgent = inject(AdminAuthService).isCrmAgent;
   private readonly tripService = inject(AdminTripService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);
@@ -58,7 +51,7 @@ export class CrmCustomerListComponent implements OnInit, OnDestroy {
   readonly state = signal<'loading' | 'ready' | 'error'>('loading');
   readonly items = signal<CrmCustomerListItem[]>([]);
   readonly total = signal(0);
-  readonly trips = signal<AdminTripListItem[]>([]);
+  readonly trips = signal<CrmTripOption[]>([]);
   readonly admins = signal<CrmAdminUser[]>([]);
 
   readonly pageSize = 20;
@@ -93,7 +86,7 @@ export class CrmCustomerListComponent implements OnInit, OnDestroy {
     this.activeOnly = q.get('all') !== '1';
     this.page = num(q.get('page')) ?? 1;
 
-    this.tripService.getTrips(1, 100).subscribe({ next: (r) => this.trips.set(r.items), error: () => undefined });
+    this.crm.lookupTrips().subscribe({ next: (r) => this.trips.set(r), error: () => undefined });
     this.crm.admins().subscribe({ next: (a) => this.admins.set(a), error: () => undefined });
     this.searchChanges.pipe(debounceTime(300)).subscribe(() => this.apply());
     this.load();

@@ -648,6 +648,7 @@ body.customer { background: #fff; }
 .dpick-cell.sel { background: var(--accent); color: #fff; font-weight: 700; }
 .dpick-cell.sel.today { box-shadow: none; }
 .dpick-cell:disabled { color: var(--line); cursor: not-allowed; }
+.dpick-cell:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
 .dpick-clear { width: 100%; margin-top: 10px; padding-top: 10px; border: none; border-top: 1px solid var(--line); background: none; font: 600 12px var(--font-body); color: var(--danger); cursor: pointer; }
 
 /* ============ dashboard: destinations ============ */
@@ -1175,6 +1176,8 @@ body.customer { background: #fff; }
   .tdday-step { padding: 9px 10px; }
 }
 .tdday { border: 1px solid var(--line); border-radius: var(--radius-card); padding: 18px 20px; background: linear-gradient(180deg, #F3F9F6 0%, #FFFFFF 55%); }
+/* Two days show at a time, one under the other. */
+.tdday:not([hidden]) ~ .tdday:not([hidden]) { margin-top: 12px; }
 .tdday-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
 .tdday-n { flex-shrink: 0; background: var(--accent); color: #fff; border-radius: var(--radius-pill); padding: 4px 11px; font-size: 11.5px; font-weight: 700; }
 .tdday-head b { font-size: 15.5px; }
@@ -1795,6 +1798,9 @@ html:has(.modal-backdrop, .lm-backdrop) { overflow: hidden; }
   .hx-field .hs-places { max-height: 232px; }
   .hx-datebox .dpick-pop { padding: 14px 12px 12px; }
 }
+/* Booking popup ("Choose your own dates"): the calendar opens in place, pushing Continue down, so the
+   popup's scroll area never cuts it off. */
+.bkmodal .hx-datebox .dpick-pop { position: static; margin-top: 8px; min-width: 0; width: auto; box-shadow: none; }
 
 /* Available vehicles: title, summary, count and seat filters pin to the top of the screen while the
    cards scroll; the panel's padding is folded into it so it spans edge to edge. */
@@ -1899,7 +1905,7 @@ html:has(.modal-backdrop, .lm-backdrop) { overflow: hidden; }
 /* ============ Customer site: every solid button is orange (one consistent call-to-action colour).
    Outline (.ghost), soft, danger and specially styled buttons keep their own look; green stays the
    brand colour for headings, tabs, filters and calendars. Admin pages are not affected. ============ */
-app-customer-layout .btn:not(.ghost):not(.soft):not(.dang):not(.neutral):not(.bp-pdf) { background: var(--orange); color: #fff; }
+app-customer-layout .btn:not(.ghost):not(.soft):not(.dang):not(.neutral):not(.bp-pdf):not(.wa-go) { background: var(--orange); color: #fff; }
 app-customer-layout .btn:not(.ghost):not(.soft):not(.dang):not(.neutral):not(.bp-pdf):hover:not(:disabled) { background: var(--orange-hover); box-shadow: 0 8px 20px rgba(238,106,42,.3); }
 app-customer-layout .btn.bp-cta { box-shadow: 0 10px 22px rgba(238,106,42,.26); }
 

@@ -123,7 +123,9 @@ export class CollectionsComponent implements OnInit {
         const params = this.route.snapshot.queryParamMap;
         const wantedTrip = Number(params.get('trip')) || null;
         const trip = trips.find((t) => t.tripId === wantedTrip) ?? trips[0];
-        const wantedSlot = params.has('slot') ? Number(params.get('slot')) || null : this.defaultSlotId(trip);
+        // "all" = every departure; 0 = the trip's custom-dates bookings.
+        const slotParam = params.get('slot');
+        const wantedSlot = params.has('slot') ? (slotParam === 'all' || slotParam === null || slotParam === '' || isNaN(Number(slotParam)) ? null : Number(slotParam)) : this.defaultSlotId(trip);
         this.select(trip.tripId, trip.departures.some((d) => d.tripDateSlotId === wantedSlot) ? wantedSlot : null);
       },
       error: () => this.tripsState.set('error'),

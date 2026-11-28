@@ -144,14 +144,17 @@ public class CrmCustomerService(IGhumoOdishaDbContext db) : ICrmCustomerService
                 "GO-" + b.BookingNumber,
                 b.TripId,
                 b.Trip.Title,
-                b.TripDateSlot != null ? b.TripDateSlot.StartDate : b.RemovedSlotStartDate ?? default,
+                b.TripDateSlot != null ? b.TripDateSlot.StartDate : b.CustomStartDate ?? b.RemovedSlotStartDate ?? default,
                 b.NumberOfSeats,
                 b.BookingStatus,
                 b.BookingSource,
                 b.TotalAmount,
                 b.AdvanceAmount,
                 b.RemainingAmount,
-                b.CreatedAt))
+                b.CreatedAt,
+                b.IsCustom,
+                b.TripDateSlot != null ? b.TripDateSlot.EndDate : b.CustomEndDate ?? b.RemovedSlotEndDate,
+                b.CustomNights))
             .ToListAsync(cancellationToken);
 
         var followUps = await CrmQueries.FollowUpDtos(db.CrmFollowUps.AsNoTracking()
@@ -399,9 +402,9 @@ public class CrmCustomerService(IGhumoOdishaDbContext db) : ICrmCustomerService
 
     public async Task<IReadOnlyList<CrmAdminUserDto>> GetAdminUsersAsync(CancellationToken cancellationToken = default) =>
         await db.AdminUsers.AsNoTracking()
-            .Where(a => a.Role == "Admin")
+            .Where(a => !a.IsDisabled && (a.Role == Auth.AdminRoles.Admin || a.Role == Auth.AdminRoles.CrmAgent))
             .OrderBy(a => a.Username)
-            .Select(a => new CrmAdminUserDto(a.AdminUserId, a.Username))
+            .Select(a => new CrmAdminUserDto(a.AdminUserId, a.Role == Auth.AdminRoles.CrmAgent ? a.Username + " (CRM)" : a.Username))
             .ToListAsync(cancellationToken);
 
     private static string? NormalizeAlternate(string? alternate, string phone)
@@ -434,7 +437,7 @@ public class CrmCustomerService(IGhumoOdishaDbContext db) : ICrmCustomerService
 
     private async Task EnsureAdminExistsAsync(int? adminUserId, CancellationToken cancellationToken)
     {
-        if (adminUserId is { } id && !await db.AdminUsers.AnyAsync(a => a.AdminUserId == id && a.Role == "Admin", cancellationToken))
+        if (adminUserId is { } id && !await db.AdminUsers.AnyAsync(a => a.AdminUserId == id && !a.IsDisabled && (a.Role == Auth.AdminRoles.Admin || a.Role == Auth.AdminRoles.CrmAgent), cancellationToken))
         {
             throw new ValidationAppException(["Choose an admin user to assign this customer to."]);
         }

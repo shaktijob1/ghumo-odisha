@@ -19,7 +19,10 @@ public record AdminBookingListItemDto(
     BookingStatus BookingStatus,
     PaymentStatus PaymentStatus,
     BookingSource BookingSource,
-    DateTime RequestedAt);
+    DateTime RequestedAt,
+    // "Choose your own dates" booking (no departure slot) and its length in nights.
+    bool IsCustom = false,
+    int? CustomNights = null);
 
 public record AdminBookingDetailDto(
     int BookingId,
@@ -61,7 +64,10 @@ public record AdminBookingDetailDto(
     Refunds.Dtos.AdminRefundDto? Refund = null,
     string? PickupPointLocation = null,
     string? PickupPointTime = null,
-    int? PickupPointId = null);
+    int? PickupPointId = null,
+    // "Choose your own dates" booking: its length and package price breakdown.
+    bool IsCustom = false,
+    CustomDates.CustomBookingDetailsDto? Custom = null);
 
 public record AdminTravellerDto(
     int BookingTravellerId,

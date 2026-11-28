@@ -56,6 +56,15 @@ public class Trip
     public ICollection<PickupPoint> PickupPoints { get; set; } = new List<PickupPoint>();
     public ICollection<ItineraryDay> ItineraryDays { get; set; } = new List<ItineraryDay>();
     public ICollection<TripDateSlot> TripDateSlots { get; set; } = new List<TripDateSlot>();
+    /// <summary>
+    /// "Choose your own dates" with an overnight journey both ways: the picked start date is the night
+    /// the group leaves Bhubaneswar, and the travel nights there and back aren't counted — 1 night from
+    /// the 10th runs 10 → 13 (trip days 11 and 12).
+    /// </summary>
+    public bool CustomDatesOvernightTravel { get; set; }
+
+    /// <summary>"Choose your own dates" lengths and their group-size prices (none = not offered).</summary>
+    public ICollection<TripCustomDuration> CustomDurations { get; set; } = new List<TripCustomDuration>();
     public ICollection<Booking> Bookings { get; set; } = new List<Booking>();
     public ICollection<Destination> Destinations { get; set; } = new List<Destination>();
 }

@@ -7,6 +7,8 @@ public interface IBookingService
 {
     // Customer
     Task<CreateBookingResult> RequestBookingAsync(int customerId, CreateBookingRequest request, CancellationToken cancellationToken = default);
+    /// <summary>"Choose your own dates": priced on the server from the trip's stored group-size bands.</summary>
+    Task<CreateBookingResult> RequestCustomBookingAsync(int customerId, CustomDates.CreateCustomBookingRequest request, CancellationToken cancellationToken = default);
 
     Task<PagedResult<BookingResponseDto>> GetCustomerBookingsAsync(int customerId, int page, int pageSize, CancellationToken cancellationToken = default);
 

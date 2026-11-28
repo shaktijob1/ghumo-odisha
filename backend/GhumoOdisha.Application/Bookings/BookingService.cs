@@ -5,6 +5,7 @@ using GhumoOdisha.Application.Auth;
 using GhumoOdisha.Application.Common;
 using GhumoOdisha.Application.Crm;
 using GhumoOdisha.Application.Contact;
+using GhumoOdisha.Application.CustomDates;
 using GhumoOdisha.Application.Exceptions;
 using GhumoOdisha.Application.Legal;
 using GhumoOdisha.Application.Notifications;
@@ -23,9 +24,11 @@ public class BookingService(
     IWhatsAppService whatsApp,
     IOptions<OrganizerContactOptions> organizerContactOptions,
     ILogger<BookingService> logger,
-    IBookingEmailService? bookingEmails = null) : IBookingService
+    IBookingEmailService? bookingEmails = null,
+    IOptions<CustomBookingOptions>? customBookingOptions = null) : IBookingService
 {
     private const int CancellationWindowHours = 72;
+    private readonly CustomBookingOptions _customBooking = customBookingOptions?.Value ?? new CustomBookingOptions();
 
     /// <summary>A checkout nobody has paid for is closed this long after it was started (Razorpay is
     /// checked every minute meanwhile, and the customer is reminded at 15 and 30 minutes).</summary>
@@ -190,6 +193,161 @@ public class BookingService(
         return new CreateBookingResult(MapToResponse(booking, trip, slot, pickupPoint, isOwner: true, [], []), message);
     }
 
+    /// <summary>
+    /// "Choose your own dates": the group picks a start date and a length; the price comes from the
+    /// trip's stored group-size bands (never from the browser). Like a fixed-date request it's only
+    /// a checkout until the booking amount is paid — and it never takes seats from any departure.
+    /// </summary>
+    public async Task<CreateBookingResult> RequestCustomBookingAsync(int customerId, CreateCustomBookingRequest request, CancellationToken cancellationToken = default)
+    {
+        if (request.ClientRequestId.HasValue)
+        {
+            var existingResult = await TryLoadExistingBookingResultAsync(customerId, request.ClientRequestId.Value, cancellationToken);
+            if (existingResult is not null)
+            {
+                return existingResult;
+            }
+        }
+
+        if (!request.AgreedToTerms)
+        {
+            throw new ValidationAppException(["You must accept the Terms & Conditions to request a booking."]);
+        }
+
+        if (request.MaleCount < 0 || request.FemaleCount < 0)
+        {
+            throw new ValidationAppException(["Gents and ladies can't be negative."]);
+        }
+
+        var trip = await db.Trips.Include(t => t.TripPhotos).FirstOrDefaultAsync(t => t.TripId == request.TripId && t.Status == TripStatus.Active, cancellationToken)
+            ?? throw new NotFoundException("Trip not found.");
+
+        if (trip.BookingState != TripBookingState.Open)
+        {
+            throw new ConflictException("Online booking is closed for this trip. Please contact us.");
+        }
+
+        var (earliest, latest) = CustomDateService.StartDateWindow(_customBooking);
+        if (request.StartDate < earliest)
+        {
+            throw new ValidationAppException([$"Custom dates must start at least {_customBooking.MinLeadDays} days from today — {earliest:d MMM yyyy} or later."]);
+        }
+
+        if (request.StartDate > latest)
+        {
+            throw new ValidationAppException([$"Please pick a start date on or before {latest:d MMM yyyy}."]);
+        }
+
+        var duration = await db.TripCustomDurations.AsNoTracking()
+            .Include(d => d.PriceBands)
+            .FirstOrDefaultAsync(d => d.TripId == trip.TripId && d.Nights == request.Nights, cancellationToken);
+        if (duration is null || duration.PriceBands.Count == 0)
+        {
+            throw new ValidationAppException([$"{CustomDatePricing.DurationLabel(request.Nights)} isn't offered for this trip."]);
+        }
+
+        // Persons = gents + ladies; the stored bands decide what's allowed (2–12 today) and the price.
+        var persons = request.MaleCount + request.FemaleCount;
+        var quote = CustomDatePricing.Quote(
+            duration.PriceBands.Select(b => new PriceBand(b.MinPersons, b.MaxPersons, b.TotalPrice)).ToList(),
+            persons, BookingPaymentService.PerSeatAdvanceAmount);
+
+        var customer = await db.Customers.FirstOrDefaultAsync(c => c.CustomerId == customerId, cancellationToken)
+            ?? throw new NotFoundException("Customer not found.");
+
+        PickupPoint? pickupPoint = null;
+        if (request.PickupPointId.HasValue)
+        {
+            pickupPoint = await db.PickupPoints.FirstOrDefaultAsync(
+                p => p.PickupPointId == request.PickupPointId.Value && p.TripId == trip.TripId, cancellationToken)
+                ?? throw new NotFoundException("Pickup point not found for this trip.");
+        }
+
+        // One open custom checkout per customer per trip: a new one replaces the last unpaid one.
+        var priorCustomRequests = await db.Bookings
+            .Where(b => b.CustomerId == customerId && b.TripId == trip.TripId && b.IsCustom
+                     && (b.BookingStatus == BookingStatus.AwaitingPayment || b.BookingStatus == BookingStatus.Pending))
+            .ToListAsync(cancellationToken);
+
+        var now = DateTime.UtcNow;
+        // Overnight travel: the start is the night they leave; the road nights there and back aren't counted.
+        var endDate = CustomDatePricing.EndDate(request.StartDate, request.Nights, trip.CustomDatesOvernightTravel);
+        var booking = new Booking
+        {
+            BookingNumber = await BookingNumbers.NextAsync(db, cancellationToken),
+            CustomerId = customerId,
+            TripId = trip.TripId,
+            TripDateSlotId = null,
+            IsCustom = true,
+            CustomStartDate = request.StartDate,
+            CustomEndDate = endDate,
+            CustomNights = request.Nights,
+            CustomPackageTotal = quote.PackageTotal,
+            CustomBandMinPersons = quote.BandMinPersons,
+            CustomBandMaxPersons = quote.BandMaxPersons,
+            PickupPointId = pickupPoint?.PickupPointId,
+            NumberOfSeats = persons,
+            MaleCount = request.MaleCount,
+            FemaleCount = request.FemaleCount,
+            AmountPerPerson = quote.PerPersonPrice,
+            TotalAmount = quote.TotalAmount,
+            AdvanceAmount = 0,
+            RemainingAmount = quote.TotalAmount,
+            BookingStatus = BookingStatus.AwaitingPayment,
+            PaymentStatus = PaymentStatus.Unpaid,
+            BookingSource = BookingSource.Website,
+            CustomerNotes = request.CustomerNotes,
+            ClientRequestId = request.ClientRequestId,
+            RequestedAt = now,
+            CreatedAt = now,
+            UpdatedAt = now
+        };
+
+        foreach (var prior in priorCustomRequests)
+        {
+            prior.BookingStatus = BookingStatus.Cancelled;
+            prior.CancelledAt = now;
+            prior.UpdatedAt = now;
+            prior.AdminNotes = AppendNote(prior.AdminNotes, "Cancelled automatically — replaced by a newer custom-dates request.");
+            BookingTimeline.Add(db, prior, BookingEventType.Cancelled, "Request replaced",
+                "Replaced by a newer custom-dates request.", BookingTimeline.System, at: now);
+        }
+
+        db.Bookings.Add(booking);
+        BookingTimeline.Add(db, booking, BookingEventType.Requested, "Custom dates requested",
+            $"{SeatsText(persons, request.MaleCount, request.FemaleCount)} · {CustomDatePricing.DurationLabel(request.Nights)}{(trip.CustomDatesOvernightTravel ? " + overnight travel" : "")} · " +
+            $"{request.StartDate:d MMM yyyy} → {endDate:d MMM yyyy} · {BookingTimeline.Money(quote.PackageTotal)} package " +
+            $"({quote.BandMinPersons}–{quote.BandMaxPersons} persons) = {BookingTimeline.Money(quote.PerPersonPrice)} each · Total {BookingTimeline.Money(quote.TotalAmount)}",
+            BookingTimeline.Customer, at: now);
+
+        db.TermsAcceptances.Add(new TermsAcceptance
+        {
+            CustomerId = customerId,
+            Booking = booking,
+            Version = TermsAndConditionsContent.Version,
+            Text = TermsAndConditionsContent.Text,
+            AcceptedAt = now
+        });
+
+        try
+        {
+            await db.SaveChangesAsync(cancellationToken);
+        }
+        catch (DbUpdateException) when (request.ClientRequestId.HasValue)
+        {
+            var existingResult = await TryLoadExistingBookingResultAsync(customerId, request.ClientRequestId.Value, cancellationToken);
+            if (existingResult is not null)
+            {
+                return existingResult;
+            }
+
+            throw;
+        }
+
+        var message = BuildWhatsAppMessage(booking, trip, customer);
+        return new CreateBookingResult(MapToResponse(booking, trip, null, pickupPoint, isOwner: true, [], []), message);
+    }
+
     private async Task<CreateBookingResult?> TryLoadExistingBookingResultAsync(int customerId, Guid clientRequestId, CancellationToken cancellationToken)
     {
         var existing = await db.Bookings
@@ -308,12 +466,12 @@ public class BookingService(
 
         if (filter.FromDate.HasValue)
         {
-            query = query.Where(b => b.TripDateSlot!.StartDate >= filter.FromDate.Value);
+            query = query.Where(b => b.TripDateSlot!.StartDate >= filter.FromDate.Value || b.CustomStartDate >= filter.FromDate.Value);
         }
 
         if (filter.ToDate.HasValue)
         {
-            query = query.Where(b => b.TripDateSlot!.StartDate <= filter.ToDate.Value);
+            query = query.Where(b => b.TripDateSlot!.StartDate <= filter.ToDate.Value || b.CustomStartDate <= filter.ToDate.Value);
         }
 
         if (!string.IsNullOrWhiteSpace(filter.Search))
@@ -397,7 +555,7 @@ public class BookingService(
             booking.DiscountAmount,
             couponCode,
             payments,
-            RoomAllocation.ForSeats(booking.NumberOfSeats),
+            RoomAllocation.For(booking),
             booking.MaleCount,
             booking.FemaleCount,
             booking.CancellationReason,
@@ -407,7 +565,9 @@ public class BookingService(
             await db.BookingRefunds.AsNoTracking().Where(r => r.BookingId == bookingId).Select(Refunds.RefundService.ToAdminDto).FirstOrDefaultAsync(cancellationToken),
             booking.PickupPoint?.Location,
             booking.PickupPoint?.Time,
-            booking.PickupPointId);
+            booking.PickupPointId,
+            booking.IsCustom,
+            CustomDetailsOf(booking));
     }
 
     private async Task<IReadOnlyList<BookingPaymentDto>> GetPaymentDtosAsync(int bookingId, CancellationToken cancellationToken) =>
@@ -457,14 +617,46 @@ public class BookingService(
         var trip = await db.Trips.FirstOrDefaultAsync(t => t.TripId == request.TripId, cancellationToken)
             ?? throw new NotFoundException("Trip not found.");
 
-        var slot = await db.TripDateSlots.FirstOrDefaultAsync(s => s.TripDateSlotId == request.TripDateSlotId && s.TripId == request.TripId, cancellationToken)
-            ?? throw new NotFoundException("Date slot not found.");
+        TripDateSlot? slot = null;
+        CustomQuote? customQuote = null;
+        DateOnly? customStart = null;
+        DateOnly? customEnd = null;
+        decimal pricePerPerson;
+        if (request.CustomNights is { } customNights)
+        {
+            // Custom dates booked by the organizer (phone / walk-in): no lead-time rule, just not in the
+            // past. Priced from the trip's stored group-size bands, exactly like a website custom booking.
+            customStart = request.CustomStartDate ?? throw new ValidationAppException(["Choose the custom start date."]);
+            if (TripCalendar.HasDeparted(customStart.Value))
+            {
+                throw new ValidationAppException(["The custom start date has already passed."]);
+            }
 
-        SlotBookingRules.EnsureBookableByAdmin(slot, request.NumberOfSeats);
+            var duration = await db.TripCustomDurations.AsNoTracking()
+                .Include(d => d.PriceBands)
+                .FirstOrDefaultAsync(d => d.TripId == trip.TripId && d.Nights == customNights, cancellationToken);
+            if (duration is null || duration.PriceBands.Count == 0)
+            {
+                throw new ValidationAppException([$"{CustomDatePricing.DurationLabel(customNights)} isn't offered for this trip — set its price in Edit trip → Choose your own dates."]);
+            }
 
-        // The discount comes off the total recomputed here from the stored trip price, and must leave
-        // something to pay (a manual booking is only created once paid).
-        var pricePerPerson = SlotPricing.PricePerPerson(trip, slot, TripCalendar.Today());
+            customQuote = CustomDatePricing.Quote(
+                duration.PriceBands.Select(b => new PriceBand(b.MinPersons, b.MaxPersons, b.TotalPrice)).ToList(),
+                request.NumberOfSeats, BookingPaymentService.PerSeatAdvanceAmount);
+            customEnd = CustomDatePricing.EndDate(customStart.Value, customNights, trip.CustomDatesOvernightTravel);
+            pricePerPerson = customQuote.PerPersonPrice;
+        }
+        else
+        {
+            slot = await db.TripDateSlots.FirstOrDefaultAsync(s => s.TripDateSlotId == request.TripDateSlotId && s.TripId == request.TripId, cancellationToken)
+                ?? throw new NotFoundException("Date slot not found.");
+
+            SlotBookingRules.EnsureBookableByAdmin(slot, request.NumberOfSeats);
+
+            // The discount comes off the total recomputed here from the stored trip price, and must leave
+            // something to pay (a manual booking is only created once paid).
+            pricePerPerson = SlotPricing.PricePerPerson(trip, slot, TripCalendar.Today());
+        }
         var tripTotal = pricePerPerson * request.NumberOfSeats;
         var discount = decimal.Round(request.DiscountAmount, 2);
         if (discount < 0 || discount >= tripTotal)
@@ -536,7 +728,17 @@ public class BookingService(
                     BookingNumber = await BookingNumbers.NextAsync(db, cancellationToken),
                     CustomerId = customerId,
                     TripId = trip.TripId,
-                    TripDateSlotId = slot.TripDateSlotId,
+                    TripDateSlotId = slot?.TripDateSlotId,
+                    IsCustom = customQuote is not null,
+                    CustomStartDate = customStart,
+                    CustomEndDate = customEnd,
+                    CustomNights = request.CustomNights,
+                    CustomPackageTotal = customQuote?.PackageTotal,
+                    CustomBandMinPersons = customQuote?.BandMinPersons,
+                    CustomBandMaxPersons = customQuote?.BandMaxPersons,
+                    MaleCount = request.MaleCount,
+                    FemaleCount = request.FemaleCount,
+                    RoomsOverride = request.Rooms,
                     NumberOfSeats = request.NumberOfSeats,
                     AmountPerPerson = pricePerPerson,
                     TotalAmount = totalAmount,
@@ -553,7 +755,10 @@ public class BookingService(
 
                 db.Bookings.Add(booking);
                 BookingTimeline.Add(db, booking, BookingEventType.Created, "Booking created by Ghumo Odisha",
-                    $"{request.NumberOfSeats} seat(s) for {slot.StartDate:d MMM yyyy} · booked via {request.BookingSource}" +
+                    (customQuote is not null
+                        ? $"{request.NumberOfSeats} person(s) · custom dates {CustomDatePricing.DurationLabel(request.CustomNights!.Value)} · {customStart:d MMM yyyy} → {customEnd:d MMM yyyy} · " +
+                          $"{BookingTimeline.Money(customQuote.PackageTotal)} package = {BookingTimeline.Money(customQuote.PerPersonPrice)} each · booked via {request.BookingSource}"
+                        : $"{request.NumberOfSeats} seat(s) for {slot!.StartDate:d MMM yyyy} · booked via {request.BookingSource}") +
                     (discount > 0 ? $" · {BookingTimeline.Money(discount)} discount" : ""),
                     BookingTimeline.Admin, at: now);
                 await db.SaveChangesAsync(cancellationToken);
@@ -598,6 +803,18 @@ public class BookingService(
     private sealed record ConfirmedBooking(Booking Booking, Trip Trip, TripDateSlot Slot);
 
     /// <summary>
+    /// A custom-dates booking has no departure row; this unsaved copy carries its own dates into the
+    /// confirmation email / WhatsApp, which are written around a departure. Never attached or saved.
+    /// </summary>
+    private static TripDateSlot CustomDatesStandIn(Booking booking) => new()
+    {
+        TripId = booking.TripId,
+        StartDate = booking.CustomStartDate!.Value,
+        EndDate = booking.CustomEndDate!.Value,
+        Status = TripDateSlotStatus.Active,
+    };
+
+    /// <summary>
     /// The one confirm (and so the one seat deduction) path. Must run inside the caller's open
     /// transaction; saves but doesn't commit.
     /// </summary>
@@ -616,15 +833,35 @@ public class BookingService(
         var trip = await db.Trips.AsNoTracking().FirstOrDefaultAsync(t => t.TripId == booking.TripId, cancellationToken)
             ?? throw new NotFoundException("Trip not found.");
 
-        var slot = await db.TripDateSlots
-            .FromSqlInterpolated($"SELECT * FROM TripDateSlots WHERE TripDateSlotId = {booking.TripDateSlotId} FOR UPDATE")
-            .AsNoTracking()
-            .SingleOrDefaultAsync(cancellationToken)
-            ?? throw new NotFoundException("Date slot not found.");
-
-        if (slot.Status != TripDateSlotStatus.Active || TripCalendar.HasDeparted(slot.StartDate))
+        TripDateSlot slot;
+        decimal pricePerPerson;
+        if (booking.IsCustom)
         {
-            throw new DepartureClosedException();
+            // Own dates: no departure to lock and no seats to take. The price is the one the server
+            // worked out from the trip's stored group-size bands when the request was made.
+            if (TripCalendar.HasDeparted(booking.CustomStartDate!.Value))
+            {
+                throw new DepartureClosedException("These travel dates have already passed.");
+            }
+
+            slot = CustomDatesStandIn(booking);
+            pricePerPerson = booking.AmountPerPerson;
+        }
+        else
+        {
+            slot = await db.TripDateSlots
+                .FromSqlInterpolated($"SELECT * FROM TripDateSlots WHERE TripDateSlotId = {booking.TripDateSlotId} FOR UPDATE")
+                .AsNoTracking()
+                .SingleOrDefaultAsync(cancellationToken)
+                ?? throw new NotFoundException("Date slot not found.");
+
+            if (slot.Status != TripDateSlotStatus.Active || TripCalendar.HasDeparted(slot.StartDate))
+            {
+                throw new DepartureClosedException();
+            }
+
+            // Recomputed from stored prices: the departure/early-booking price in force when the booking was made.
+            pricePerPerson = SlotPricing.PricePerPerson(trip, slot, booking);
         }
 
         if (request.DiscountAmount < 0)
@@ -632,8 +869,6 @@ public class BookingService(
             throw new ValidationAppException(["Discount amount cannot be negative."]);
         }
 
-        // Recomputed from stored prices: the departure/early-booking price in force when the booking was made.
-        var pricePerPerson = SlotPricing.PricePerPerson(trip, slot, booking);
         var totalAmount = pricePerPerson * booking.NumberOfSeats - request.DiscountAmount;
         if (totalAmount < 0)
         {
@@ -645,7 +880,10 @@ public class BookingService(
             throw new ValidationAppException([$"Advance amount must be between 0 and {totalAmount}."]);
         }
 
-        await DeductSeatsAsync(slot, booking.NumberOfSeats, cancellationToken);
+        if (!booking.IsCustom)
+        {
+            await DeductSeatsAsync(slot, booking.NumberOfSeats, cancellationToken);
+        }
 
         var now = DateTime.UtcNow;
         booking.AmountPerPerson = pricePerPerson;
@@ -827,6 +1065,13 @@ public class BookingService(
                 throw new ConflictException("Seats can only be changed on a requested, pending or confirmed booking.");
             }
 
+            // A custom package is priced for its group size (a different size can fall in another
+            // band), so it isn't resized here — cancel it and book the new group size instead.
+            if (booking.IsCustom)
+            {
+                throw new ConflictException("Travellers can't be changed on a custom-dates booking — its price depends on the group size. Cancel it and book again.");
+            }
+
             var oldSeats = booking.NumberOfSeats;
             var newSeats = request.NumberOfSeats;
             if (newSeats < 1)
@@ -885,6 +1130,8 @@ public class BookingService(
 
             var now = DateTime.UtcNow;
             booking.NumberOfSeats = newSeats;
+            // Rooms the organizer set stay, but never more than the travellers left.
+            if (booking.RoomsOverride > newSeats) booking.RoomsOverride = newSeats;
             booking.TotalAmount = Math.Max(0, booking.AmountPerPerson * newSeats - booking.DiscountAmount);
             booking.RemainingAmount = Math.Max(0, booking.TotalAmount - booking.AdvanceAmount);
             if (booking.BookingStatus == BookingStatus.Confirmed)
@@ -922,7 +1169,7 @@ public class BookingService(
             var excess = booking.AdvanceAmount - booking.TotalAmount;
             var excessNote = excess > 0 ? $" · {BookingTimeline.Money(excess)} already paid above the new total is non-refundable" : "";
             BookingTimeline.Add(db, booking, BookingEventType.SeatsChanged, $"Seats changed from {oldSeats} to {newSeats}",
-                $"New total {BookingTimeline.Money(booking.TotalAmount)} · {RoomAllocation.ForSeats(newSeats)} room(s) · Reason: {reason}{excessNote}{genderNote}",
+                $"New total {BookingTimeline.Money(booking.TotalAmount)} · {RoomAllocation.For(booking)} room(s) · Reason: {reason}{excessNote}{genderNote}",
                 BookingTimeline.Admin, at: now);
 
             await db.SaveChangesAsync(cancellationToken);
@@ -1094,9 +1341,13 @@ public class BookingService(
                 throw new ConflictException("Only confirmed bookings can be cancelled.");
             }
 
-            await db.Database.ExecuteSqlInterpolatedAsync(
-                $"UPDATE TripDateSlots SET AvailableSeats = LEAST(AvailableSeats + {booking.NumberOfSeats}, TotalSeats), UpdatedAt = UTC_TIMESTAMP(6) WHERE TripDateSlotId = {booking.TripDateSlotId}",
-                cancellationToken);
+            // Custom-dates bookings never took seats from a departure, so there's nothing to give back.
+            if (!booking.IsCustom)
+            {
+                await db.Database.ExecuteSqlInterpolatedAsync(
+                    $"UPDATE TripDateSlots SET AvailableSeats = LEAST(AvailableSeats + {booking.NumberOfSeats}, TotalSeats), UpdatedAt = UTC_TIMESTAMP(6) WHERE TripDateSlotId = {booking.TripDateSlotId}",
+                    cancellationToken);
+            }
 
             var now = DateTime.UtcNow;
             var queueRefund = !refundWaived && booking.AdvanceAmount > 0;
@@ -1282,7 +1533,8 @@ public class BookingService(
 
         var bookingsToComplete = await db.Bookings
             .Include(b => b.TripDateSlot)
-            .Where(b => b.BookingStatus == BookingStatus.Confirmed && b.TripDateSlot!.EndDate < today)
+            .Where(b => b.BookingStatus == BookingStatus.Confirmed
+                     && (b.TripDateSlot!.EndDate < today || (b.IsCustom && b.CustomEndDate < today)))
             .ToListAsync(cancellationToken);
 
         if (bookingsToComplete.Count == 0)
@@ -1338,7 +1590,7 @@ public class BookingService(
     }
 
     private static string BuildWhatsAppMessage(Booking booking, Trip trip, Customer customer) =>
-        $"Hi Ghumo Odisha, I'd like to book {booking.NumberOfSeats} seat(s) for {trip.Title} " +
+        $"Hi Ghumo Odisha, I'd like to book {booking.NumberOfSeats} seat(s) for {trip.Title}{(booking.IsCustom ? " on custom dates" : "")} " +
         $"({booking.StartDate:dd MMM yyyy} - {booking.EndDate:dd MMM yyyy}). " +
         $"Total: Rs {booking.TotalAmount:N0}. Booking ID: {booking.Reference}. " +
         $"My name is {customer.Name}, " +
@@ -1402,7 +1654,8 @@ public class BookingService(
 
         if (!string.IsNullOrWhiteSpace(_organizerContact.WhatsAppNumber))
         {
-            var adminSummary = $"{booking.Reference}: {customer.Name} ({customer.PhoneNumber ?? customer.Email}) - {trip.Title}, " +
+            var customNote = booking.IsCustom ? $" [CUSTOM {slot.StartDate:dd MMM}-{slot.EndDate:dd MMM}, {booking.NumberOfSeats} pax]" : "";
+            var adminSummary = $"{booking.Reference}: {customer.Name} ({customer.PhoneNumber ?? customer.Email}) - {trip.Title}{customNote}, " +
                                $"paid Rs {booking.AdvanceAmount:N0}, balance Rs {booking.RemainingAmount:N0}. Status: Confirmed.";
             await TrySendAsync(_organizerContact.WhatsAppNumber, "Booking Confirmed", adminSummary, "booking-confirmed/admin", cancellationToken);
         }
@@ -1466,8 +1719,8 @@ public class BookingService(
         trip.Title,
         CoverImageUrl(trip.TripPhotos),
         booking.TripDateSlotId,
-        slot?.StartDate ?? booking.RemovedSlotStartDate ?? default,
-        slot?.EndDate ?? booking.RemovedSlotEndDate ?? default,
+        slot?.StartDate ?? booking.CustomStartDate ?? booking.RemovedSlotStartDate ?? default,
+        slot?.EndDate ?? booking.CustomEndDate ?? booking.RemovedSlotEndDate ?? default,
         pickupPoint?.Location,
         pickupPoint?.Time,
         booking.NumberOfSeats,
@@ -1485,14 +1738,24 @@ public class BookingService(
         booking.CancelledAt,
         slot?.AvailableSeats ?? 0,
         isOwner,
-        RoomAllocation.ForSeats(booking.NumberOfSeats),
+        RoomAllocation.For(booking),
         timeline,
         payments,
         isOwner ? ToCustomerRefund(booking.Refund) : null,
-        trip.AllowCoupons,
+        // Custom-dates packages are priced per group, so no coupon applies to them.
+        trip.AllowCoupons && !booking.IsCustom,
         booking.BookingStatus is BookingStatus.AwaitingPayment or BookingStatus.Pending
             ? booking.RequestedAt.AddMinutes(UnpaidRequestExpiryMinutes)
-            : null);
+            : null,
+        booking.IsCustom,
+        CustomDetailsOf(booking));
+
+    /// <summary>A custom-dates booking's length and price breakdown; null for a fixed-departure booking.</summary>
+    internal static CustomBookingDetailsDto? CustomDetailsOf(Booking booking) =>
+        booking.IsCustom && booking.CustomNights is { } nights
+            ? new CustomBookingDetailsDto(nights, nights + 1, CustomDatePricing.DurationLabel(nights),
+                booking.CustomPackageTotal ?? 0m, booking.CustomBandMinPersons ?? 0, booking.CustomBandMaxPersons ?? 0, booking.OvernightTravel)
+            : null;
 
     private static Refunds.Dtos.CustomerRefundDto? ToCustomerRefund(BookingRefund? refund) => refund is null ? null : new(
         refund.Amount, refund.Status, refund.Method, refund.Reference, refund.RequestedAt, refund.InitiatedAt, refund.SettledAt);
@@ -1514,5 +1777,7 @@ public class BookingService(
         booking.BookingStatus,
         booking.PaymentStatus,
         booking.BookingSource,
-        booking.RequestedAt);
+        booking.RequestedAt,
+        booking.IsCustom,
+        booking.CustomNights);
 }

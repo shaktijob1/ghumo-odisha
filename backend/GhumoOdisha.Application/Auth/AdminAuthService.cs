@@ -15,7 +15,7 @@ public class AdminAuthService(
         var admin = await db.AdminUsers
             .FirstOrDefaultAsync(a => a.Username == request.Username, cancellationToken);
 
-        if (admin is null || !passwordHasher.Verify(admin.PasswordHash, request.Password))
+        if (admin is null || admin.IsDisabled || !passwordHasher.Verify(admin.PasswordHash, request.Password))
         {
             throw new InvalidCredentialsException("Invalid username or password.");
         }

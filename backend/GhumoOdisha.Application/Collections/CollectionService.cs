@@ -19,20 +19,33 @@ public class CollectionService(IGhumoOdishaDbContext db, IImageStorage imageStor
 
     public async Task<IReadOnlyList<CollectionTripDto>> GetTripsAsync(CancellationToken cancellationToken = default)
     {
-        // Confirmed/completed bookings always keep their date slot, so the slot join is safe here.
-        var rows = await Collectable()
-            .GroupBy(b => new { b.TripId, b.Trip.Title, SlotId = b.TripDateSlot!.TripDateSlotId, b.TripDateSlot.StartDate, b.TripDateSlot.EndDate })
+        // Confirmed/completed fixed-date bookings always keep their date slot. Custom-dates bookings have
+        // none: each trip's custom bookings are listed together as one entry with slot id 0.
+        var perBooking = await Collectable()
+            .Select(b => new
+            {
+                b.TripId,
+                b.Trip.Title,
+                SlotId = b.TripDateSlotId ?? 0,
+                StartDate = b.TripDateSlot != null ? b.TripDateSlot.StartDate : b.CustomStartDate!.Value,
+                EndDate = b.TripDateSlot != null ? b.TripDateSlot.EndDate : b.CustomEndDate!.Value,
+                b.RemainingAmount
+            })
+            .ToListAsync(cancellationToken);
+
+        var rows = perBooking
+            .GroupBy(b => new { b.TripId, b.Title, b.SlotId })
             .Select(g => new
             {
                 g.Key.TripId,
                 g.Key.Title,
                 g.Key.SlotId,
-                g.Key.StartDate,
-                g.Key.EndDate,
+                StartDate = g.Min(b => b.StartDate),
+                EndDate = g.Max(b => b.EndDate),
                 Bookings = g.Count(),
                 Remaining = g.Sum(b => b.RemainingAmount)
             })
-            .ToListAsync(cancellationToken);
+            .ToList();
 
         // Trips with a departure still to come first (soonest on top — the one being run this week),
         // then past trips, most recent first.
@@ -59,21 +72,26 @@ public class CollectionService(IGhumoOdishaDbContext db, IImageStorage imageStor
             ?? throw new NotFoundException("Trip not found.");
 
         var query = Collectable().Where(b => b.TripId == tripId);
-        if (tripDateSlotId.HasValue)
+        if (tripDateSlotId == 0)
+        {
+            // Slot id 0 = this trip's custom-dates bookings (see GetTripsAsync).
+            query = query.Where(b => b.IsCustom);
+        }
+        else if (tripDateSlotId.HasValue)
         {
             query = query.Where(b => b.TripDateSlotId == tripDateSlotId.Value);
         }
 
         var rows = await query
-            .OrderBy(b => b.TripDateSlot!.StartDate).ThenBy(b => b.Customer.Name)
+            .OrderBy(b => b.TripDateSlot != null ? b.TripDateSlot.StartDate : b.CustomStartDate!.Value).ThenBy(b => b.Customer.Name)
             .Select(b => new
             {
                 b.BookingId,
                 b.BookingNumber,
                 CustomerName = b.Customer.Name,
                 CustomerPhone = b.Customer.PhoneNumber,
-                b.TripDateSlot!.StartDate,
-                b.TripDateSlot.EndDate,
+                StartDate = b.TripDateSlot != null ? b.TripDateSlot.StartDate : b.CustomStartDate!.Value,
+                EndDate = b.TripDateSlot != null ? b.TripDateSlot.EndDate : b.CustomEndDate!.Value,
                 b.NumberOfSeats,
                 b.TotalAmount,
                 b.AdvanceAmount,

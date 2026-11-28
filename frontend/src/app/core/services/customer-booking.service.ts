@@ -4,6 +4,7 @@ import { Observable, map } from 'rxjs';
 import { environment } from '../../../environments/environment';
 import { ApiResponse, PagedResult } from '../models/api-response.model';
 import { BookingResponse, CreateBookingRequest, CreateBookingResult } from '../models/booking.model';
+import { CreateCustomBookingRequest } from '../models/custom-dates.model';
 
 @Injectable({ providedIn: 'root' })
 export class CustomerBookingService {
@@ -12,6 +13,13 @@ export class CustomerBookingService {
   requestBooking(request: CreateBookingRequest): Observable<CreateBookingResult> {
     return this.http
       .post<ApiResponse<CreateBookingResult>>(`${environment.apiUrl}/bookings/request`, request)
+      .pipe(map((r) => r.data!));
+  }
+
+  /** "Choose your own dates" — only the choices are sent; the API prices it from the trip's stored bands. */
+  requestCustomBooking(request: CreateCustomBookingRequest): Observable<CreateBookingResult> {
+    return this.http
+      .post<ApiResponse<CreateBookingResult>>(`${environment.apiUrl}/bookings/custom`, request)
       .pipe(map((r) => r.data!));
   }
 

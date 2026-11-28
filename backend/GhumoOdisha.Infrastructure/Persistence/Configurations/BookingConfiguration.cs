@@ -16,6 +16,9 @@ public class BookingConfiguration : IEntityTypeConfiguration<Booking>
             // refund is given, the balance just floors at zero. So paid <= total is no longer an invariant.
             t.HasCheckConstraint("CK_Booking_RemainingAmount", "RemainingAmount = GREATEST(TotalAmount - AdvanceAmount, 0)");
             t.HasCheckConstraint("CK_Booking_GenderCounts", "COALESCE(MaleCount, 0) + COALESCE(FemaleCount, 0) <= NumberOfSeats");
+            // A custom-dates booking always carries its own dates and length, and never a departure slot.
+            t.HasCheckConstraint("CK_Booking_CustomDates",
+                "IsCustom = 0 OR (CustomStartDate IS NOT NULL AND CustomEndDate IS NOT NULL AND CustomNights IS NOT NULL AND TripDateSlotId IS NULL)");
         });
 
         builder.HasKey(b => b.BookingId);
@@ -39,6 +42,7 @@ public class BookingConfiguration : IEntityTypeConfiguration<Booking>
         builder.Property(b => b.PendingAdvanceAmount).HasColumnType("decimal(10,2)");
         builder.Property(b => b.PendingDiscountAmount).HasColumnType("decimal(10,2)");
         builder.Property(b => b.PendingCouponDiscountAmount).HasColumnType("decimal(10,2)");
+        builder.Property(b => b.CustomPackageTotal).HasColumnType("decimal(10,2)");
 
         builder.Property(b => b.RequestedAt).HasColumnType("datetime(6)");
         builder.Property(b => b.ConfirmedAt).HasColumnType("datetime(6)");
@@ -49,12 +53,14 @@ public class BookingConfiguration : IEntityTypeConfiguration<Booking>
         builder.Ignore(b => b.Reference);
         builder.Ignore(b => b.StartDate);
         builder.Ignore(b => b.EndDate);
+        builder.Ignore(b => b.OvernightTravel);
         builder.HasIndex(b => b.BookingNumber).IsUnique();
         builder.HasIndex(b => b.CustomerId);
         builder.HasIndex(b => b.TripId);
         builder.HasIndex(b => b.PickupPointId);
         builder.HasIndex(b => new { b.TripDateSlotId, b.BookingStatus });
         builder.HasIndex(b => b.BookingStatus);
+        builder.HasIndex(b => new { b.IsCustom, b.CustomStartDate });
         builder.HasIndex(b => b.PaymentStatus);
         builder.HasIndex(b => b.RequestedAt);
         builder.HasIndex(b => new { b.CustomerId, b.ClientRequestId }).IsUnique();

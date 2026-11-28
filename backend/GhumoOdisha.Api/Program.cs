@@ -8,6 +8,7 @@ using GhumoOdisha.Api.Logging;
 using GhumoOdisha.Api.Middleware;
 using GhumoOdisha.Api.Seo;
 using GhumoOdisha.Application.Crm;
+using GhumoOdisha.Application.CustomDates;
 using GhumoOdisha.Application.Blog;
 using GhumoOdisha.Application.Auth;
 using GhumoOdisha.Application.Auth.Validators;
@@ -115,6 +116,9 @@ builder.Services.AddSingleton<IGoogleTokenValidator, GoogleTokenValidator>();
 builder.Services.Configure<EmailOptions>(builder.Configuration.GetSection(EmailOptions.SectionName));
 builder.Services.AddSingleton<IEmailSender, SmtpEmailSender>();
 builder.Services.AddScoped<IBookingEmailService, BookingEmailService>();
+builder.Services.Configure<WebPushOptions>(builder.Configuration.GetSection(WebPushOptions.SectionName));
+builder.Services.AddSingleton<IPushSender, GhumoOdisha.Infrastructure.Notifications.WebPushSender>();
+builder.Services.AddScoped<IPushNotificationService, PushNotificationService>();
 
 builder.Services.AddScoped<IPinHasher, PinHasher>();
 builder.Services.AddScoped<IJwtTokenService, JwtTokenService>();
@@ -122,9 +126,13 @@ builder.Services.AddScoped<IPhoneOtpService, PhoneOtpService>();
 builder.Services.AddScoped<INewCustomerNotifier, NewCustomerNotifier>();
 builder.Services.AddScoped<ICustomerAuthService, CustomerAuthService>();
 builder.Services.AddScoped<IAdminAuthService, AdminAuthService>();
+builder.Services.AddScoped<IAdminUserService, AdminUserService>();
 builder.Services.AddScoped<ITripService, TripService>();
 builder.Services.AddScoped<IDestinationService, DestinationService>();
 builder.Services.AddScoped<IBookingService, BookingService>();
+builder.Services.AddScoped<ISocialProofService, SocialProofService>();
+builder.Services.Configure<CustomBookingOptions>(builder.Configuration.GetSection(CustomBookingOptions.SectionName));
+builder.Services.AddScoped<ICustomDateService, CustomDateService>();
 builder.Services.AddScoped<IBookingTravellerService, BookingTravellerService>();
 builder.Services.AddScoped<ICustomerService, CustomerService>();
 builder.Services.AddScoped<IRefundService, RefundService>();
@@ -183,6 +191,7 @@ builder.Services.AddScoped<IBlogService, BlogService>();
 // Admin → CRM
 builder.Services.Configure<CrmOptions>(builder.Configuration.GetSection(CrmOptions.SectionName));
 builder.Services.AddScoped<ICrmCustomerService, CrmCustomerService>();
+builder.Services.AddScoped<ICrmLookupService, CrmLookupService>();
 builder.Services.AddScoped<ICrmTripInterestService, CrmTripInterestService>();
 builder.Services.AddScoped<ICrmFollowUpService, CrmFollowUpService>();
 builder.Services.AddScoped<ICrmTemplateService, CrmTemplateService>();
@@ -245,6 +254,30 @@ builder.Services
             IssuerSigningKey = new SymmetricSecurityKey(Encoding.UTF8.GetBytes(jwtSettings.SigningKey)),
             ValidateLifetime = true,
             ClockSkew = TimeSpan.FromMinutes(1)
+        };
+        // Admin / CRM agent tokens stop working as soon as the account is disabled or its role changes —
+        // not only when the token expires.
+        options.Events = new JwtBearerEvents
+        {
+            OnTokenValidated = async context =>
+            {
+                var principal = context.Principal!;
+                if (!principal.IsInRole(AdminRoles.Admin) && !principal.IsInRole(AdminRoles.CrmAgent)) return;
+                if (!int.TryParse(principal.FindFirst(System.IdentityModel.Tokens.Jwt.JwtRegisteredClaimNames.Sub)?.Value, out var adminId))
+                {
+                    context.Fail("Invalid admin token.");
+                    return;
+                }
+                var db = context.HttpContext.RequestServices.GetRequiredService<IGhumoOdishaDbContext>();
+                var account = await db.AdminUsers.AsNoTracking()
+                    .Where(a => a.AdminUserId == adminId)
+                    .Select(a => new { a.Role, a.IsDisabled })
+                    .FirstOrDefaultAsync(context.HttpContext.RequestAborted);
+                if (account is null || account.IsDisabled || !principal.IsInRole(account.Role))
+                {
+                    context.Fail("This admin account is no longer active.");
+                }
+            }
         };
     });
 
