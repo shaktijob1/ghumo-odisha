@@ -182,15 +182,17 @@ public class RequestExpiryAndCollectionsTests
     }
 
     [Fact]
-    public async Task UnpaidCheckout_IsHiddenFromCustomer_ListedForAdminAsRequested_UntilExpiryCancelsIt()
+    public async Task UnpaidCheckout_IsRequestedForCustomerAndAdmin_UntilExpiryCancelsIt()
     {
         await using var db = TestDb.CreateContext();
         var (trip, slot, customer) = await SeedAsync(db);
         var service = CreateService(db);
         var bookingId = await RequestAsync(service, trip, slot, customer);
 
-        var mine = await service.GetCustomerBookingsAsync(customer.CustomerId, 1, 20);
-        Assert.Empty(mine.Items);
+        // The customer sees it in My Bookings as Requested, with the time it must be paid by.
+        var mine = Assert.Single((await service.GetCustomerBookingsAsync(customer.CustomerId, 1, 20)).Items);
+        Assert.Equal(BookingStatus.AwaitingPayment, mine.BookingStatus);
+        Assert.Equal(mine.RequestedAt.AddMinutes(BookingService.UnpaidRequestExpiryMinutes), mine.PaymentDueBy);
 
         // Admin sees it as Requested, and it holds no seats.
         var listed = Assert.Single(await service.GetBookingsForTripAsync(trip.TripId));
@@ -203,6 +205,24 @@ public class RequestExpiryAndCollectionsTests
             .ExecuteUpdateAsync(s => s.SetProperty(b => b.RequestedAt, DateTime.UtcNow.AddMinutes(-(BookingService.UnpaidRequestExpiryMinutes + 5))));
         await service.ExpireUnpaidRequestsAsync();
         Assert.Empty(await service.GetBookingsForTripAsync(trip.TripId));
+
+        // The customer still sees it — now Cancelled, with nothing to pay.
+        var expired = Assert.Single((await service.GetCustomerBookingsAsync(customer.CustomerId, 1, 20)).Items);
+        Assert.Equal(BookingStatus.Cancelled, expired.BookingStatus);
+        Assert.Null(expired.PaymentDueBy);
+    }
+
+    [Fact]
+    public async Task CheckoutReplacedByNewerRequest_IsNotListedForCustomer()
+    {
+        await using var db = TestDb.CreateContext();
+        var (trip, slot, customer) = await SeedAsync(db);
+        var service = CreateService(db);
+        await RequestAsync(service, trip, slot, customer);
+        var newerId = await RequestAsync(service, trip, slot, customer);
+
+        var mine = Assert.Single((await service.GetCustomerBookingsAsync(customer.CustomerId, 1, 20)).Items);
+        Assert.Equal(newerId, mine.BookingId);
     }
 
     // ---------- Deleting a date ----------

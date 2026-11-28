@@ -45,8 +45,14 @@
                 <span>Paid<b>₹{{ b.advanceAmount | number:'1.0-0' }}</b></span>
                 <span>Remaining<b>₹{{ b.remainingAmount | number:'1.0-0' }}</b></span>
               </div>
+              @if (awaitingPayment(b) && b.paymentDueBy) {
+                <p class="note" style="margin-top:8px;color:var(--wait)">Seats not confirmed yet — pay by {{ b.paymentDueBy | date:'h:mm a' }} or this request is cancelled automatically.</p>
+              }
             </div>
             <div class="act" style="display:flex;flex-direction:column;gap:8px">
+              @if (awaitingPayment(b) && b.isOwner) {
+                <a class="btn sm" [routerLink]="['/trips', b.tripId]" [queryParams]="{ pay: b.bookingId }">Complete payment</a>
+              }
               <button class="btn sm soft" (click)="openDetails(b)">View details</button>
               @if (canDownloadInvoice(b)) {
                 <button class="btn sm" [disabled]="downloadingInvoiceId() === b.bookingId" (click)="downloadInvoice(b)">

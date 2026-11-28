@@ -25,6 +25,23 @@ export interface TripInclusions {
   swimmingPool: boolean;
 }
 
+/** One chip on the "About this trip" card — an icon key (see ABOUT_ICONS) and a label. */
+export interface TripAboutTag {
+  icon: string;
+  label: string;
+}
+
+/** The admin's "About this trip" card. Empty tags = chips built from the inclusions. */
+export interface TripAbout {
+  tagline: string | null;
+  tags: TripAboutTag[];
+  perfectFor: TripAboutTag[];
+  safetyTitle: string | null;
+  safetyText: string | null;
+  closingLine: string | null;
+  showCoordinators: boolean;
+}
+
 export interface TripPhoto {
   tripPhotoId: number;
   imageUrl: string;
@@ -162,6 +179,7 @@ export interface TripDetail {
   /** The admin's own days / nights (null = counted from the dates). */
   durationDays?: number | null;
   durationNights?: number | null;
+  about?: TripAbout | null;
 }
 
 export interface AdminTripListItem {
@@ -203,6 +221,7 @@ export interface AdminTripDetail {
   categories: string[];
   durationDays?: number | null;
   durationNights?: number | null;
+  about?: TripAbout | null;
 }
 
 export interface CreateTripRequest {

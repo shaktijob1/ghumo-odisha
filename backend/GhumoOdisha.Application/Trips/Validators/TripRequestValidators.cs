@@ -45,3 +45,18 @@ internal static class TripDurationRules
             .WithMessage("Nights can be at most one more than days.");
     }
 }
+
+public class TripAboutDtoValidator : AbstractValidator<TripAboutDto>
+{
+    public TripAboutDtoValidator()
+    {
+        RuleFor(x => x.Tagline).MaximumLength(160);
+        RuleFor(x => x.Tags).NotNull().Must(t => t is null || t.Count <= 8).WithMessage("Add at most 8 highlight chips.");
+        RuleFor(x => x.PerfectFor).NotNull().Must(t => t is null || t.Count <= 6).WithMessage("Add at most 6 \"Perfect for\" items.");
+        RuleForEach(x => x.Tags).Must(c => (c.Label ?? "").Trim().Length <= 40).WithMessage("Each highlight chip must be 40 characters or fewer.");
+        RuleForEach(x => x.PerfectFor).Must(c => (c.Label ?? "").Trim().Length <= 40).WithMessage("Each \"Perfect for\" item must be 40 characters or fewer.");
+        RuleFor(x => x.SafetyTitle).MaximumLength(60);
+        RuleFor(x => x.SafetyText).MaximumLength(400);
+        RuleFor(x => x.ClosingLine).MaximumLength(80);
+    }
+}

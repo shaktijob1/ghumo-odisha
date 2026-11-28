@@ -47,6 +47,8 @@
                     <a class="sel" style="padding:5px 9px" [routerLink]="['/admin/trips', t.tripId, 'edit']">Edit</a>
                     @if (t.status === TripStatus.Active) {
                       <span class="sel" style="padding:5px 9px;color:var(--danger);cursor:pointer" (click)="deactivateTarget.set(t)">Deactivate</span>
+                    } @else {
+                      <span class="sel" style="padding:5px 9px;color:var(--accent);cursor:pointer" (click)="activate(t)">Activate</span>
                     }
                   </div>
                 </td>

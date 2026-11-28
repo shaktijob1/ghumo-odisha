@@ -21,6 +21,7 @@ import {
 import { StatePanelComponent } from '../../../../shared/components/state-panel.component';
 import { apiErrorMessage } from '../../../../shared/utils/api-error';
 import { formatPhone } from '../crm-utils';
+import { TripStatus } from '../../../../core/models/enums.model';
 
 /** 10-digit Indian mobile, after dropping spaces, dashes, +91 / 91 / 0. */
 export function normalizeMobile(value: string | null | undefined): string | null {
@@ -108,7 +109,7 @@ export class CrmCustomerFormComponent implements OnInit {
       if (tripId) queueMicrotask(() => this.form.controls.tripId.setValue(tripId));
     }
 
-    this.tripService.getTrips(1, 100).subscribe({ next: (r) => this.trips.set(r.items), error: () => undefined });
+    this.tripService.getTrips(1, 100, undefined, TripStatus.Active).subscribe({ next: (r) => this.trips.set(r.items), error: () => undefined });
     this.crm.admins().subscribe({ next: (a) => this.admins.set(a), error: () => undefined });
 
     // Duplicate check as soon as the number is a complete mobile — before the admin fills the rest in.

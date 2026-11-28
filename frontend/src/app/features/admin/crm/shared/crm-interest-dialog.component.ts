@@ -6,6 +6,7 @@ import { AdminTripService } from '../../../../core/services/admin-trip.service';
 import { AdminTripListItem } from '../../../../core/models/trip.model';
 import { CrmDeparture, CrmEnquiryStatuses, CrmStatus, CrmStatusLabels } from '../../../../core/models/crm.model';
 import { apiErrorMessage } from '../../../../shared/utils/api-error';
+import { TripStatus } from '../../../../core/models/enums.model';
 
 /** "Add trip interest" for one customer: trip, optional departure, travellers, stage and a follow-up date. */
 @Component({
@@ -116,7 +117,7 @@ export class CrmInterestDialogComponent implements OnChanges {
     this.error.set(null);
     this.form.reset({ tripId: null, tripDateSlotId: null, travellers: 2, status: CrmStatus.Interested, nextFollowUpDate: '', expectedAmount: null, notes: '' });
     if (this.trips().length === 0) {
-      this.tripService.getTrips(1, 100).subscribe({ next: (r) => this.trips.set(r.items), error: () => undefined });
+      this.tripService.getTrips(1, 100, undefined, TripStatus.Active).subscribe({ next: (r) => this.trips.set(r.items), error: () => undefined });
     }
     if (this.tripId) {
       this.form.controls.tripId.setValue(this.tripId, { emitEvent: false });

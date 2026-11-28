@@ -2672,6 +2672,9 @@ namespace GhumoOdisha.Infrastructure.Migrations
 
                     MySqlPropertyBuilderExtensions.UseMySqlIdentityColumn(b.Property<int>("TripId"));
 
+                    b.Property<string>("AboutContent")
+                        .HasColumnType("text");
+
                     b.Property<bool>("AllowCoupons")
                         .HasColumnType("tinyint(1)");
 

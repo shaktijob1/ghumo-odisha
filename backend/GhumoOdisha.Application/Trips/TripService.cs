@@ -361,6 +361,27 @@ public class TripService(IGhumoOdishaDbContext db, IImageStorage imageStorage) :
         await db.SaveChangesAsync(cancellationToken);
     }
 
+    public async Task UpdateTripAboutAsync(int tripId, TripAboutDto about, CancellationToken cancellationToken = default)
+    {
+        var trip = await db.Trips.FirstOrDefaultAsync(t => t.TripId == tripId, cancellationToken)
+            ?? throw new NotFoundException("Trip not found.");
+
+        trip.AboutContent = TripAbout.Serialize(about);
+        trip.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
+    /// <summary>Brings a deactivated trip back onto the public site.</summary>
+    public async Task ActivateTripAsync(int tripId, CancellationToken cancellationToken = default)
+    {
+        var trip = await db.Trips.FirstOrDefaultAsync(t => t.TripId == tripId, cancellationToken)
+            ?? throw new NotFoundException("Trip not found.");
+
+        trip.Status = TripStatus.Active;
+        trip.UpdatedAt = DateTime.UtcNow;
+        await db.SaveChangesAsync(cancellationToken);
+    }
+
     // ---------- Admin: trip photos ----------
 
     public async Task<int> AddTripPhotoAsync(int tripId, UploadedImage image, CancellationToken cancellationToken = default)
@@ -1069,7 +1090,8 @@ public class TripService(IGhumoOdishaDbContext db, IImageStorage imageStorage) :
             trip.BookingState,
             TripCategories.ToKeys(trip.Categories),
             trip.DurationDays,
-            trip.DurationNights);
+            trip.DurationNights,
+            TripAbout.Parse(trip.AboutContent));
     }
 
     private static AdminTripDetailDto MapToAdminDetail(Trip trip, Dictionary<int, SlotGenderCount> genders) => new(

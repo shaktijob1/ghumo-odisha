@@ -31,6 +31,8 @@ public interface ITripService
     Task SetBookingStateAsync(int tripId, TripBookingState bookingState, CancellationToken cancellationToken = default);
 
     Task DeleteTripAsync(int tripId, CancellationToken cancellationToken = default);
+    Task UpdateTripAboutAsync(int tripId, TripAboutDto about, CancellationToken cancellationToken = default);
+    Task ActivateTripAsync(int tripId, CancellationToken cancellationToken = default);
 
     // Admin - photos
     Task<int> AddTripPhotoAsync(int tripId, UploadedImage image, CancellationToken cancellationToken = default);

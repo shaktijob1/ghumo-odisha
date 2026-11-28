@@ -65,4 +65,19 @@ public class AdminTripsController(ITripService tripService) : ControllerBase
         await tripService.DeleteTripAsync(id, cancellationToken);
         return Ok(ApiResponse<object>.Ok(new { }, "Trip deactivated."));
     }
+
+    /// <summary>Save the trip page's "About this trip" card.</summary>
+    [HttpPut("{id:int}/about")]
+    public async Task<ActionResult<ApiResponse<object>>> UpdateAbout(int id, TripAboutDto request, CancellationToken cancellationToken)
+    {
+        await tripService.UpdateTripAboutAsync(id, request, cancellationToken);
+        return Ok(ApiResponse<object>.Ok(new { }, "About section saved."));
+    }
+
+    [HttpPut("{id:int}/activate")]
+    public async Task<ActionResult<ApiResponse<object>>> ActivateTrip(int id, CancellationToken cancellationToken)
+    {
+        await tripService.ActivateTripAsync(id, cancellationToken);
+        return Ok(ApiResponse<object>.Ok(new { }, "Trip activated."));
+    }
 }

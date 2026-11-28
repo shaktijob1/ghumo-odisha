@@ -105,6 +105,36 @@ public class RefundServiceTests
     }
 
     [Fact]
+    public async Task Refund_ForBookingWhoseDateWasDeleted_ListsIssuesAndSettles_WithTheRemovedDate()
+    {
+        await using var db = TestDb.CreateContext();
+        var razorpay = new FakeRazorpayService();
+        var (bookingId, refundId, _) = await CancelledPaidBookingAsync(db, razorpay, 1500m, "pay_refund_detached");
+
+        // The admin deleted the departure: the booking is detached and keeps only the date it was for.
+        var booking = await db.Bookings.Include(b => b.TripDateSlot).SingleAsync(b => b.BookingId == bookingId);
+        var startDate = booking.TripDateSlot!.StartDate;
+        booking.RemovedSlotStartDate = startDate;
+        booking.RemovedSlotEndDate = booking.TripDateSlot.EndDate;
+        booking.TripDateSlotId = null;
+        booking.TripDateSlot = null;
+        await db.SaveChangesAsync();
+        db.ChangeTracker.Clear();
+
+        var refunds = CreateRefundService(db, razorpay);
+        var listed = await refunds.GetRefundsAsync(null, "GO-" + booking.BookingNumber, 1, 10);
+        Assert.Equal(startDate, Assert.Single(listed.Items).StartDate);
+
+        var issued = await refunds.IssueRazorpayRefundAsync(refundId, new IssueRazorpayRefundRequest(1500m, null));
+        Assert.Equal(RefundStatus.Processing, issued.Status);
+        Assert.Equal(startDate, issued.StartDate);
+
+        db.ChangeTracker.Clear();
+        var settled = await refunds.SettleAsync(refundId, new SettleRefundRequest(null));
+        Assert.Equal(RefundStatus.Settled, settled.Status);
+    }
+
+    [Fact]
     public async Task ManualRefund_RecordsMethodAndReference_ThenSettles()
     {
         await using var db = TestDb.CreateContext();

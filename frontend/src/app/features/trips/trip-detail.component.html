@@ -184,6 +184,8 @@
             </div>
           }
 
+          <app-trip-about-card [trip]="t"></app-trip-about-card>
+
           @if (t.itineraryDays.length > 0) {
             <section class="tdsec">
               <div class="tdsec-head"><div><h2><span class="up-g">Day-wise </span><span class="up-o">itinerary</span></h2><p>{{ t.itineraryDays.length }} day{{ t.itineraryDays.length === 1 ? '' : 's' }} · timings may shift slightly with weather and traffic.</p></div></div>
@@ -467,23 +469,6 @@
               </div>
             </section>
           }
-
-          <section class="tdsec tdabout-sec">
-            <div class="tdsec-head"><h2>About <span class="up-g">this </span><span class="up-o">trip</span></h2></div>
-            <p class="tdabout">{{ t.description }}</p>
-            <!-- Safety tags: bigger groups travel with both a lady and a gents coordinator. -->
-            <ul class="tdsafe" aria-label="Safety on this trip">
-              <li class="tdsafe-tag" data-tone="0">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="m9 12 2 2 4-4"></path></svg>
-                Lady coordinator
-              </li>
-              <li class="tdsafe-tag" data-tone="1">
-                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path><path d="m9 12 2 2 4-4"></path></svg>
-                Gents coordinator
-              </li>
-            </ul>
-            <p class="tdsafe-note">Bigger groups always travel with both a lady coordinator and a gents coordinator.</p>
-          </section>
 
           @if (t.faqs.length > 0) {
             <section class="tdsec">

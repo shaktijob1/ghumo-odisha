@@ -38,6 +38,8 @@ public record BookingResponseDto(
     Refunds.Dtos.CustomerRefundDto? Refund = null,
     // False when the organizer has switched coupons off for this trip — the payment panel then
     // shows "not applicable" instead of the coupon field (and the API rejects a code anyway).
-    bool CouponsAllowed = true);
+    bool CouponsAllowed = true,
+    // Open (unpaid) checkouts: when the unpaid-request expiry cancels it if it's still not paid.
+    DateTime? PaymentDueBy = null);
 
 public record CreateBookingResult(BookingResponseDto Booking, string WhatsAppMessage);

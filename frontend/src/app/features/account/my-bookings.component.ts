@@ -40,10 +40,11 @@ export class MyBookingsComponent implements OnInit {
 
   readonly filtered = computed(() => {
     const f = this.filter();
-    return f === null ? this.bookings() : this.bookings().filter((b) => b.bookingStatus === f);
+    return f === null ? this.bookings() : this.bookings().filter((b) => b.bookingStatus === f || (f === BookingStatus.AwaitingPayment && this.awaitingPayment(b)));
   });
 
   readonly filters: { label: string; value: BookingStatus | null }[] = [
+    { label: 'Requested', value: BookingStatus.AwaitingPayment },
     { label: 'Confirmed', value: BookingStatus.Confirmed },
     { label: 'Completed', value: BookingStatus.Completed },
     { label: 'Cancelled', value: BookingStatus.Cancelled },
@@ -54,10 +55,17 @@ export class MyBookingsComponent implements OnInit {
     this.bookingService.getMyBookings(1, 50).subscribe({
       next: (r) => {
         this.bookings.set(r.items);
+        // An unpaid checkout waiting for payment matters more than the Confirmed list.
+        if (r.items.some((b) => this.awaitingPayment(b))) this.filter.set(BookingStatus.AwaitingPayment);
         this.state.set('ready');
       },
       error: () => this.state.set('error'),
     });
+  }
+
+  /** Reached the payment page but hasn't paid — shown as "Requested" until paid or auto-cancelled. */
+  awaitingPayment(booking: BookingResponse): boolean {
+    return booking.bookingStatus === BookingStatus.AwaitingPayment || booking.bookingStatus === BookingStatus.Pending;
   }
 
   canDownloadInvoice(booking: BookingResponse): boolean {

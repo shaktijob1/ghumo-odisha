@@ -8,7 +8,7 @@ import { AdminTripService } from '../../../core/services/admin-trip.service';
 import { AdminCustomerService } from '../../../core/services/admin-customer.service';
 import { AdminTripListItem, DateSlot } from '../../../core/models/trip.model';
 import { AdminCustomerListItem } from '../../../core/models/customer.model';
-import { BookingSource, OfflinePaymentMethods, PaymentMethod, PaymentMethodLabels } from '../../../core/models/enums.model';
+import { BookingSource, OfflinePaymentMethods, PaymentMethod, PaymentMethodLabels, TripStatus } from '../../../core/models/enums.model';
 import { ApiResponse } from '../../../core/models/api-response.model';
 import { ToastService } from '../../../core/services/toast.service';
 import { isUpcomingSlot } from '../../../shared/utils/date-key';
@@ -56,7 +56,7 @@ export class BookingFormComponent implements OnInit {
   adminNotes = '';
 
   ngOnInit(): void {
-    this.tripService.getTrips(1, 100).subscribe((r) => this.trips.set(r.items));
+    this.tripService.getTrips(1, 100, undefined, TripStatus.Active).subscribe((r) => this.trips.set(r.items));
     this.applyPrefill();
   }
 

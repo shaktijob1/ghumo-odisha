@@ -6,6 +6,7 @@ import { AdminTripService } from '../../../../core/services/admin-trip.service';
 import { AdminTripListItem } from '../../../../core/models/trip.model';
 import { CrmDeparture } from '../../../../core/models/crm.model';
 import { apiErrorMessage } from '../../../../shared/utils/api-error';
+import { TripStatus } from '../../../../core/models/enums.model';
 
 /**
  * Create a departure (a real, bookable trip date), or edit an existing one's CRM details — vehicle,
@@ -154,7 +155,7 @@ export class CrmDepartureDialogComponent implements OnChanges {
       openForBooking: true,
     });
     if (!d && this.trips().length === 0) {
-      this.tripService.getTrips(1, 100).subscribe({ next: (r) => this.trips.set(r.items), error: () => undefined });
+      this.tripService.getTrips(1, 100, undefined, TripStatus.Active).subscribe({ next: (r) => this.trips.set(r.items), error: () => undefined });
     }
   }
 

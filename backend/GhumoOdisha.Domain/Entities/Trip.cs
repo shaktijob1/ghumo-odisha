@@ -43,6 +43,9 @@ public class Trip
     /// the trip page and matched by the site search, so a trip is found by any place it covers.
     /// </summary>
     public string? PlacesCovered { get; set; }
+
+    /// <summary>The admin's "About this trip" card (tagline, chips, perfect-for, safety note) as JSON. Null = defaults.</summary>
+    public string? AboutContent { get; set; }
     public DateTime CreatedAt { get; set; }
     public DateTime UpdatedAt { get; set; }
 

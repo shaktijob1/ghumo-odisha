@@ -272,8 +272,10 @@ public class BookingPaymentService(
             .FirstOrDefaultAsync(b => b.BookingId == bookingId && b.CustomerId == customerId, cancellationToken)
             ?? throw new NotFoundException("Booking not found.");
 
+        // Computed outside the query: EF can't translate DateTime - TimeSpan into SQL.
+        var checkedBefore = DateTime.UtcNow - CustomerCheckThrottle;
         var recentlyChecked = !await db.BookingPaymentOrders.AnyAsync(o => o.BookingId == bookingId
-            && (o.LastCheckedAt == null || o.LastCheckedAt < DateTime.UtcNow - CustomerCheckThrottle), cancellationToken);
+            && (o.LastCheckedAt == null || o.LastCheckedAt < checkedBefore), cancellationToken);
         return recentlyChecked ? StatusOf(booking) : await ReconcileAsync(bookingId, cancellationToken);
     }
 

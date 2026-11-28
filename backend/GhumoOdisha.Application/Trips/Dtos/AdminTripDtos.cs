@@ -39,4 +39,5 @@ public record AdminTripDetailDto(
     TripBookingState BookingState,
     IReadOnlyList<string> Categories,
     int? DurationDays = null,
-    int? DurationNights = null);
+    int? DurationNights = null,
+    TripAboutDto? About = null);

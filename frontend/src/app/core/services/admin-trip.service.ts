@@ -13,6 +13,7 @@ import {
   AdminTripDetail,
   AdminTripListItem,
   CreateTripRequest,
+  TripAbout,
   UpdateDateSlotRequest,
   UpdateItineraryDayRequest,
   UpdateItineraryPointRequest,
@@ -55,6 +56,15 @@ export class AdminTripService {
 
   deleteTrip(id: number): Observable<void> {
     return this.http.delete<ApiResponse<object>>(`${base()}/trips/${id}`).pipe(map(() => undefined));
+  }
+
+  /** Save the trip page's "About this trip" card. */
+  updateAbout(id: number, about: TripAbout): Observable<void> {
+    return this.http.put<ApiResponse<object>>(`${base()}/trips/${id}/about`, about).pipe(map(() => undefined));
+  }
+
+  activateTrip(id: number): Observable<void> {
+    return this.http.put<ApiResponse<object>>(`${base()}/trips/${id}/activate`, {}).pipe(map(() => undefined));
   }
 
   // Photos

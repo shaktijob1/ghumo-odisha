@@ -72,6 +72,16 @@ export class TripListComponent implements OnInit {
     return r ? Math.max(1, Math.ceil(r.totalCount / this.pageSize)) : 1;
   }
 
+  activate(trip: AdminTripListItem): void {
+    this.tripService.activateTrip(trip.tripId).subscribe({
+      next: () => {
+        this.toast.success('Trip activated.');
+        this.load();
+      },
+      error: () => undefined,
+    });
+  }
+
   confirmDeactivate(): void {
     const trip = this.deactivateTarget();
     if (!trip) return;

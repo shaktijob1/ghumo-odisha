@@ -39,12 +39,18 @@ public class BookingService(
     private static readonly TimeSpan PaymentInProgressGrace = TimeSpan.FromMinutes(10);
     private readonly OrganizerContactOptions _organizerContact = organizerContactOptions.Value;
 
+    /// <summary>Cancellation reason the unpaid-request expiry writes — also how My Bookings finds them.</summary>
+    public const string UnpaidRequestExpiryReason = $"Not paid within {UnpaidRequestExpiryLabel}";
+
     /// <summary>
-    /// A booking only exists for customers and the admin once it's been paid (confirmed). Unpaid
-    /// checkouts (and ones that expired or were replaced unpaid) stay internal.
+    /// My Bookings: every paid booking, plus open checkouts (shown as "Requested" with a pay button)
+    /// and checkouts the unpaid-request expiry cancelled. Ones replaced by a newer request for the
+    /// same date stay internal — the newer one is listed instead.
     /// </summary>
-    private static readonly System.Linq.Expressions.Expression<Func<Booking, bool>> WasPaid = b =>
-        b.ConfirmedAt != null || b.BookingStatus == BookingStatus.Confirmed || b.BookingStatus == BookingStatus.Completed;
+    private static readonly System.Linq.Expressions.Expression<Func<Booking, bool>> VisibleInMyBookings = b =>
+        b.ConfirmedAt != null || b.BookingStatus == BookingStatus.Confirmed || b.BookingStatus == BookingStatus.Completed
+        || b.BookingStatus == BookingStatus.AwaitingPayment || b.BookingStatus == BookingStatus.Pending
+        || (b.BookingStatus == BookingStatus.Cancelled && b.CancellationReason == UnpaidRequestExpiryReason);
 
     /// <summary>
     /// Admin lists: every paid booking, plus open "Requested" checkouts — a customer who reached the
@@ -209,7 +215,7 @@ public class BookingService(
 
     public async Task<PagedResult<BookingResponseDto>> GetCustomerBookingsAsync(int customerId, int page, int pageSize, CancellationToken cancellationToken = default)
     {
-        var query = VisibleToCustomer(customerId).Where(WasPaid).OrderByDescending(b => b.RequestedAt);
+        var query = VisibleToCustomer(customerId).Where(VisibleInMyBookings).OrderByDescending(b => b.RequestedAt);
 
         var totalCount = await query.CountAsync(cancellationToken);
 
@@ -1246,7 +1252,7 @@ public class BookingService(
             }
 
             booking.BookingStatus = BookingStatus.Cancelled;
-            booking.CancellationReason = $"Not paid within {UnpaidRequestExpiryLabel}";
+            booking.CancellationReason = UnpaidRequestExpiryReason;
             booking.CancelledAt = now;
             booking.UpdatedAt = now;
             booking.AdminNotes = AppendNote(booking.AdminNotes, $"Cancelled automatically — no payment within {UnpaidRequestExpiryLabel} of the request.");
@@ -1483,7 +1489,10 @@ public class BookingService(
         timeline,
         payments,
         isOwner ? ToCustomerRefund(booking.Refund) : null,
-        trip.AllowCoupons);
+        trip.AllowCoupons,
+        booking.BookingStatus is BookingStatus.AwaitingPayment or BookingStatus.Pending
+            ? booking.RequestedAt.AddMinutes(UnpaidRequestExpiryMinutes)
+            : null);
 
     private static Refunds.Dtos.CustomerRefundDto? ToCustomerRefund(BookingRefund? refund) => refund is null ? null : new(
         refund.Amount, refund.Status, refund.Method, refund.Reference, refund.RequestedAt, refund.InitiatedAt, refund.SettledAt);

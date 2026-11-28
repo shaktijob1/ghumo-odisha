@@ -29,6 +29,7 @@ import { payNowFor } from '../../shared/components/booking-price-summary.compone
 import { CouponSelection } from '../../shared/components/coupon-field.component';
 import { roomsForSeats } from '../../shared/utils/rooms';
 import { scrollRowBy } from '../../shared/utils/scroll-row';
+import { TripAboutCardComponent } from './trip-about-card.component';
 
 type PhotoRow = 'hl' | 'stay' | 'travel' | 'more';
 
@@ -46,7 +47,7 @@ const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'Ju
 @Component({
   selector: 'app-trip-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, StatePanelComponent, SeatSelectorComponent, WhatsappAuthComponent, PaymentPanelComponent, ImageUrlPipe, BreadcrumbsComponent, FaqListComponent],
+  imports: [CommonModule, FormsModule, RouterLink, StatePanelComponent, SeatSelectorComponent, WhatsappAuthComponent, PaymentPanelComponent, ImageUrlPipe, BreadcrumbsComponent, FaqListComponent, TripAboutCardComponent],
   templateUrl: './trip-detail.component.html',
   styleUrls: ['./trip-detail.component.css', './trip-detail-sections.component.css'],
 })

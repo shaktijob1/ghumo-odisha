@@ -210,4 +210,6 @@ export interface BookingResponse {
   refund: CustomerRefund | null;
   /** False when the organizer has switched coupons off for this trip. */
   couponsAllowed: boolean;
+  /** Unpaid ("Requested") checkouts: cancelled automatically if still unpaid at this time (UTC). */
+  paymentDueBy: string | null;
 }

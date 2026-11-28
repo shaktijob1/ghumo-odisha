@@ -3,7 +3,7 @@ namespace GhumoOdisha.Domain.Enums;
 public enum BookingStatus
 {
     /// <summary>
-    /// "Requested": a website checkout that hasn't been paid yet. Hidden from the customer; listed for
+    /// "Requested": a website checkout that hasn't been paid yet. In the customer's My Bookings with a pay button; listed for
     /// the admin (read-only, no seats held) until it's paid or the unpaid-request expiry cancels it.
     /// </summary>
     AwaitingPayment = 0,

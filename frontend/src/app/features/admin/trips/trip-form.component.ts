@@ -8,6 +8,7 @@ import { AdminTripDetail, DateSlot, ItineraryDay, ItineraryPoint, PickupPoint } 
 import { TRIP_CATEGORIES } from '../../../shared/utils/trip-categories';
 import { toLocalDateKey } from '../../../shared/utils/date-key';
 import { BookingStateSwitchComponent } from './booking-state-switch.component';
+import { TripAboutEditorComponent } from './trip-about-editor.component';
 import { AdminDestinationListItem } from '../../../core/models/destination.model';
 import { TripStatus } from '../../../core/models/enums.model';
 import { ToastService } from '../../../core/services/toast.service';
@@ -17,7 +18,7 @@ import { ImageUrlPipe } from '../../../shared/pipes/image-url.pipe';
 @Component({
   selector: 'app-trip-form',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterLink, StatePanelComponent, ImageUrlPipe, BookingStateSwitchComponent],
+  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterLink, StatePanelComponent, ImageUrlPipe, BookingStateSwitchComponent, TripAboutEditorComponent],
   templateUrl: './trip-form.component.html',
   styles: `
     .places-chips { gap: 8px; margin: 4px 0 8px; }
