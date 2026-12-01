@@ -29,8 +29,20 @@ public class CustomDateService(IGhumoOdishaDbContext db, IOptions<CustomBookingO
         }
 
         var (earliest, latest) = StartDateWindow(_options);
-        var durations = await LoadDurationsAsync(tripId, cancellationToken);
         var overnight = await db.Trips.Where(t => t.TripId == tripId).Select(t => t.CustomDatesOvernightTravel).FirstAsync(cancellationToken);
+
+        // "Customize your trip" replaces the bands for the website when it's switched on.
+        var builder = await CustomTripBuilderService.LoadEnabledAsync(db, tripId, cancellationToken);
+        if (builder is not null)
+        {
+            var options = CustomTripBuilderService.ToOptions(builder);
+            var lengths = Enumerable.Range(builder.Settings.MinNights, builder.Settings.MaxNights - builder.Settings.MinNights + 1)
+                .Select(n => new CustomDurationDto(n, n + 1, CustomDatePricing.DurationLabel(n), options.MinPersons, options.MaxPersons, []))
+                .ToList();
+            return new CustomDateOptionsDto(_options.MinLeadDays, earliest, latest, BookingPaymentService.PerSeatAdvanceAmount, lengths, overnight, options);
+        }
+
+        var durations = await LoadDurationsAsync(tripId, cancellationToken);
         return new CustomDateOptionsDto(_options.MinLeadDays, earliest, latest, BookingPaymentService.PerSeatAdvanceAmount, durations, overnight);
     }
 

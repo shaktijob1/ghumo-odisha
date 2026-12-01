@@ -52,7 +52,22 @@
           }
           <span class="k">Date range</span><b>{{ b.startDate | date:'d MMM y' }} → {{ b.endDate | date:'d MMM y' }}</b>
           <span class="k">{{ b.isCustom ? 'Persons' : 'Seats' }}</span><b>{{ b.numberOfSeats }}</b>
-          @if (b.custom; as c) {
+          @if (b.custom?.package; as p) {
+            <!-- "Customize your trip": the group's choices and (admin only) where the money goes. -->
+            <span class="k">Departure</span><b>{{ p.departurePlace }}</b>
+            <span class="k">Transport</span><b>{{ p.transportLabel }}@if (p.vehicleName) { · {{ p.vehicleName }} }</b>
+            <span class="k">Stay / Food</span><b>{{ p.stayIncluded ? 'Stay included' : 'No stay' }} · {{ p.foodIncluded ? 'Food included' : 'No food' }}</b>
+            @if (b.customBreakdown; as x) {
+              <span class="k">Price breakdown</span>
+              <b>
+                Vehicle ₹{{ x.vehicle | number:'1.0-0' }} · Train ₹{{ x.train | number:'1.0-0' }} ·
+                Stay ₹{{ x.stay | number:'1.0-0' }} ({{ b.numberOfSeats }} × {{ x.nights }} night(s)) ·
+                Food ₹{{ x.food | number:'1.0-0' }} ({{ x.days }} day(s)) · Agency ₹{{ x.agency | number:'1.0-0' }}
+                @if (x.rounding > 0) { · Rounding ₹{{ x.rounding | number:'1.0-0' }} }
+              </b>
+            }
+            <span class="k">Split</span><b>₹{{ b.custom!.packageTotal | number:'1.0-0' }} ÷ {{ b.numberOfSeats }} = ₹{{ b.amountPerPerson | number:'1.0-0' }} each (rounded up)</b>
+          } @else if (b.custom; as c) {
             <!-- Custom: the group-size package the price came from, split equally (rounded up). -->
             <span class="k">Package ({{ c.bandMinPersons }}–{{ c.bandMaxPersons }} persons)</span><b>₹{{ c.packageTotal | number:'1.0-0' }}</b>
             <span class="k">Split</span><b>₹{{ c.packageTotal | number:'1.0-0' }} ÷ {{ b.numberOfSeats }} = ₹{{ b.amountPerPerson | number:'1.0-0' }} each (rounded up)</b>

@@ -65,6 +65,10 @@ public class Trip
 
     /// <summary>"Choose your own dates" lengths and their group-size prices (none = not offered).</summary>
     public ICollection<TripCustomDuration> CustomDurations { get; set; } = new List<TripCustomDuration>();
+
+    /// <summary>"Customize your trip" pricing for own dates (null = not set up; bands are used).</summary>
+    public TripCustomBuilder? CustomBuilder { get; set; }
+    public ICollection<TripCustomVehicle> CustomVehicles { get; set; } = new List<TripCustomVehicle>();
     public ICollection<Booking> Bookings { get; set; } = new List<Booking>();
     public ICollection<Destination> Destinations { get; set; } = new List<Destination>();
 }

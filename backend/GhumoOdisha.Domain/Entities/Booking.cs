@@ -30,6 +30,20 @@ public class Booking
     public int? CustomBandMinPersons { get; set; }
     public int? CustomBandMaxPersons { get; set; }
 
+    // ---- "Customize your trip" choices (null on band-priced custom bookings) ----
+    public CustomTripDeparture? CustomDeparture { get; set; }
+    /// <summary>The departure's place name at booking time ("Bhubaneswar" / "Koraput").</summary>
+    public string? CustomDeparturePlace { get; set; }
+    /// <summary>Only when <see cref="CustomDeparture"/> is Bhubaneswar.</summary>
+    public CustomTripTransport? CustomTransport { get; set; }
+    public bool? CustomTrainIncluded { get; set; }
+    public bool? CustomStayIncluded { get; set; }
+    public bool? CustomFoodIncluded { get; set; }
+    /// <summary>The vehicle category assigned ("7 Seater"); null when the group has none (Bhubaneswar by train).</summary>
+    public string? CustomVehicleName { get; set; }
+    /// <summary>Admin-only JSON of the server's price breakdown at request time — never sent to the customer.</summary>
+    public string? CustomPriceBreakdown { get; set; }
+
     public int NumberOfSeats { get; set; }
     /// <summary>Rooms the organizer set on a manual booking; null = the usual one room per two travellers.</summary>
     public int? RoomsOverride { get; set; }

@@ -7,6 +7,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { Location } from '@angular/common';
 import { parseTripId, tripPath } from '../../shared/utils/trip-path';
 import { PublicTripService } from '../../core/services/public-trip.service';
+import { CustomTripQuoteService } from '../../core/services/custom-trip-quote.service';
 import { CustomerBookingService } from '../../core/services/customer-booking.service';
 import { CustomerAuthService } from '../../core/services/customer-auth.service';
 import { CustomerProfileService } from '../../core/services/customer-profile.service';
@@ -32,14 +33,19 @@ import { roomsForSeats } from '../../shared/utils/rooms';
 import { scrollRowBy } from '../../shared/utils/scroll-row';
 import { TripAboutCardComponent } from './trip-about-card.component';
 import { DatePickerComponent } from '../../shared/components/date-picker.component';
-import { CustomDateOptions } from '../../core/models/custom-dates.model';
+import { CustomDateOptions, CustomTripQuote, CustomTripQuoteRequest } from '../../core/models/custom-dates.model';
+import { CustomTripDeparture, CustomTripTransport } from '../../core/models/custom-trip.enums';
 import { addNights, customQuote } from '../../shared/utils/custom-pricing';
+import { CustomTripPlanComponent, TripPlan, emptyTripPlan, tripPlanChoice } from './custom-trip-plan.component';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { Subject, catchError, debounceTime, distinctUntilChanged, map, of, switchMap, tap } from 'rxjs';
 
 type PhotoRow = 'hl' | 'stay' | 'travel' | 'more';
 
 // Booking popup: confirm date → confirm seats (rooms shown) → then the 'flow' chain of
 // pickup point / sign-in / name / create request → trip summary with coupon + Pay Now.
-type BookingStep = 'date' | 'seats' | 'flow';
+// "Customize your trip" adds 'plan' (departure, transport, stay, food) and 'review' (the final price).
+type BookingStep = 'date' | 'seats' | 'plan' | 'review' | 'flow';
 
 /** What a booking request is made from — compared to reuse a set-aside draft instead of creating another. */
 type BookingParams = { key: string; seats: number; gents: number; pickupId: number | null };
@@ -54,15 +60,18 @@ const MONTH_NAMES = ['January', 'February', 'March', 'April', 'May', 'June', 'Ju
 @Component({
   selector: 'app-trip-detail',
   standalone: true,
-  imports: [CommonModule, FormsModule, RouterLink, StatePanelComponent, SeatSelectorComponent, WhatsappAuthComponent, PaymentPanelComponent, ImageUrlPipe, BreadcrumbsComponent, FaqListComponent, TripAboutCardComponent, DatePickerComponent],
+  imports: [CommonModule, FormsModule, RouterLink, StatePanelComponent, SeatSelectorComponent, WhatsappAuthComponent, PaymentPanelComponent, ImageUrlPipe, BreadcrumbsComponent, FaqListComponent, TripAboutCardComponent, DatePickerComponent, CustomTripPlanComponent],
   templateUrl: './trip-detail.component.html',
   styleUrls: ['./trip-detail.component.css', './trip-detail-sections.component.css'],
 })
 export class TripDetailComponent implements OnInit, OnDestroy {
   readonly TripBookingState = TripBookingState;
+  readonly CustomTripDeparture = CustomTripDeparture;
+  readonly CustomTripTransport = CustomTripTransport;
   private readonly route = inject(ActivatedRoute);
   private readonly location = inject(Location);
   private readonly tripService = inject(PublicTripService);
+  private readonly quoteService = inject(CustomTripQuoteService);
   private readonly bookingService = inject(CustomerBookingService);
   readonly auth = inject(CustomerAuthService);
   readonly contactService = inject(ContactService);
@@ -188,8 +197,13 @@ export class TripDetailComponent implements OnInit, OnDestroy {
   /** "2026-12-05" */
   readonly customStart = signal('');
   readonly customDuration = computed(() => this.customOptions()?.durations.find((d) => d.nights === this.customNights()) ?? null);
-  /** Overnight journey both ways: the start is the night the group leaves; the road nights aren't counted. */
-  readonly customOvernight = computed(() => !!this.customOptions()?.overnightTravel);
+  /**
+   * Overnight journey both ways: the start is the night the group leaves; the road nights aren't counted.
+   * With "Customize your trip" only a group leaving from Bhubaneswar travels overnight (same rule as the API).
+   */
+  readonly customOvernight = computed(
+    () => !!this.customOptions()?.overnightTravel && (!this.builderMode() || this.tripPlan().departure !== CustomTripDeparture.Destination),
+  );
   /** Back in Bhubaneswar: start + nights, plus the two road nights with overnight travel (10th, 1 night → 13th). */
   readonly customEnd = computed(() =>
     this.customStart() && this.customDuration() ? addNights(this.customStart(), this.customDuration()!.nights + (this.customOvernight() ? 2 : 0)) : null,
@@ -233,6 +247,91 @@ export class TripDetailComponent implements OnInit, OnDestroy {
     return prices.length ? Math.min(...prices) : null;
   });
 
+  // ---------- "Customize your trip" (departure / transport / stay / food) ----------
+  // Steps: Travellers → Plan → Dates → Your trip is ready (price) → sign in / pay.
+  // The price is always the API's: the page only sends the choices and shows the total it gets back.
+
+  /** Set when the trip prices own dates from the group's choices instead of the group-size bands. */
+  readonly builder = computed(() => this.customOptions()?.builder ?? null);
+  readonly builderMode = computed(() => this.bookingMode() === 'custom' && !!this.builder());
+  readonly tripPlan = signal<TripPlan>(emptyTripPlan());
+  /** The choices to send — null until every required question is answered. */
+  readonly planChoice = computed(() => tripPlanChoice(this.tripPlan()));
+  /** "Bhubaneswar" or "Koraput". */
+  readonly departurePlace = computed(() => {
+    const b = this.builder();
+    if (!b || !this.builderMode()) return 'Bhubaneswar';
+    return this.tripPlan().departure === CustomTripDeparture.Destination ? b.destinationName : 'Bhubaneswar';
+  });
+
+  private readonly quoteRequest = computed<CustomTripQuoteRequest | null>(() => {
+    const choice = this.planChoice();
+    const nights = this.customNights();
+    const persons = this.seats();
+    const b = this.builder();
+    if (!this.builderMode() || !b || !choice || nights === null || persons < b.minPersons || persons > b.maxPersons) return null;
+    return { nights, persons, choice };
+  });
+  readonly tripQuote = signal<CustomTripQuote | null>(null);
+  readonly tripQuoteError = signal<string | null>(null);
+  readonly tripQuoteLoading = signal(false);
+  /** The quote on screen is for exactly the current choices (not a stale one still being replaced). */
+  readonly tripQuoteReady = computed(() => !!this.tripQuote() && !this.tripQuoteLoading() && !this.tripQuoteError());
+
+  // Re-asks the API whenever a choice changes (debounced; the latest answer wins).
+  private readonly quoteKeys = new Subject<string | null>();
+  private readonly feedQuoteKeys = effect(() => {
+    const r = this.quoteRequest();
+    this.quoteKeys.next(r ? JSON.stringify(r) : null);
+  });
+  private readonly quoteSub = this.quoteKeys
+    .pipe(
+      distinctUntilChanged(),
+      tap((key) => {
+        this.tripQuoteLoading.set(!!key);
+        this.tripQuoteError.set(null);
+        if (!key) this.tripQuote.set(null);
+      }),
+      debounceTime(200),
+      switchMap((key) =>
+        key
+          ? this.quoteService.getQuote(this.tripId, JSON.parse(key) as CustomTripQuoteRequest).pipe(
+              map((q) => ({ q, error: null as string | null })),
+              catchError((err) =>
+                of({ q: null, error: (err?.error?.errors?.[0] as string | undefined) ?? err?.error?.message ?? 'Could not work out the price. Please try again.' }),
+              ),
+            )
+          : of(null),
+      ),
+      takeUntilDestroyed(),
+    )
+    .subscribe((r) => {
+      if (!r) return;
+      this.tripQuote.set(r.q);
+      this.tripQuoteError.set(r.error);
+      this.tripQuoteLoading.set(false);
+    });
+
+  /** "Travellers" Continue: on to the plan. */
+  confirmTravellers(): void {
+    const b = this.builder();
+    if (!b || this.seats() < b.minPersons || this.seats() > b.maxPersons) return;
+    this.bookingStep.set('plan');
+  }
+
+  confirmPlan(): void {
+    if (!this.planChoice()) return;
+    this.ensureCustomDefaults();
+    this.bookingStep.set('date');
+  }
+
+  /** "Proceed to Booking" on the final price: sign in (if needed), then the payment step. */
+  proceedFromReview(): void {
+    if (!this.tripQuoteReady()) return;
+    this.bookingStep.set('flow');
+    this.tryProceed();
+  }
+
   // ---------- Itineraries per length (the main one + any "N Nights / N+1 Days" ones the admin added) ----------
 
   /** "1N / 2D" */
@@ -244,10 +343,11 @@ export class TripDetailComponent implements OnInit, OnDestroy {
     return nights > 0 ? `${nights} ${nights === 1 ? 'Night' : 'Nights'} / ${nights + 1} Days` : '1 Day';
   }
 
-  /** Days / nights of a fixed departure: the admin's own figures, else counted (overnight travel nights don't count). */
+  /**
+   * Days / nights of a fixed departure — always from its own dates, exactly as the admin saw them when
+   * creating it (overnight travel nights don't count). Same rule as the API's TripDuration.
+   */
   slotLength(s: DateSlot): { days: number; nights: number } {
-    const t = this.trip();
-    if (t?.durationDays != null && t.durationNights != null) return { days: t.durationDays, nights: t.durationNights };
     const nights = Math.max(0, Math.round((Date.parse(s.endDate) - Date.parse(s.startDate)) / 86_400_000) - (s.overnightTravel ? 2 : 0));
     return { days: nights + 1, nights };
   }
@@ -310,8 +410,8 @@ export class TripDetailComponent implements OnInit, OnDestroy {
   /** Every length the trip comes in: its fixed departures, its per-length itineraries and its custom-dates lengths. */
   readonly tripLengths = computed(() => {
     const nights = new Set<number>();
-    const next = this.upcomingSlots()[0];
-    if (next) nights.add(this.slotLength(next).nights);
+    // Every upcoming departure's own length — departures of a trip can differ (1N on one date, 2N on another).
+    for (const s of this.upcomingSlots()) nights.add(this.slotLength(s).nights);
     for (const o of this.itineraryOptions()) nights.add(o.nights);
     for (const d of this.customOptions()?.durations ?? []) nights.add(d.nights);
     return [...nights].sort((a, b) => a - b);
@@ -409,7 +509,10 @@ export class TripDetailComponent implements OnInit, OnDestroy {
     return payNowFor(this.pricePerPerson(), 1, 0);
   }
 
-  readonly requiresPickupPoint = computed(() => (this.trip()?.pickupPoints.length ?? 0) > 0);
+  // A customized trip starting at the destination has no Bhubaneswar pickup.
+  readonly requiresPickupPoint = computed(
+    () => (this.trip()?.pickupPoints.length ?? 0) > 0 && !(this.builderMode() && this.tripPlan().departure === CustomTripDeparture.Destination),
+  );
 
   readonly showBookingModal = signal(false);
   readonly bookingStep = signal<BookingStep>('date');
@@ -433,10 +536,17 @@ export class TripDetailComponent implements OnInit, OnDestroy {
 
   readonly bookingSteps = computed(() => {
     const custom = this.bookingMode() === 'custom';
-    const steps: { key: 'date' | 'seats' | 'pickup' | 'signin' | 'summary'; label: string }[] = [
-      { key: 'date', label: custom ? 'Dates' : 'Date' },
-      { key: 'seats', label: custom ? 'Group' : 'Seats' },
-    ];
+    const steps: { key: 'date' | 'seats' | 'plan' | 'review' | 'pickup' | 'signin' | 'summary'; label: string }[] = this.builderMode()
+      ? [
+          { key: 'seats', label: 'Travellers' },
+          { key: 'plan', label: 'Plan' },
+          { key: 'date', label: 'Dates' },
+          { key: 'review', label: 'Price' },
+        ]
+      : [
+          { key: 'date', label: custom ? 'Dates' : 'Date' },
+          { key: 'seats', label: custom ? 'Group' : 'Seats' },
+        ];
     if (this.requiresPickupPoint()) steps.push({ key: 'pickup', label: 'Pickup' });
     if (this.signInStepShown()) steps.push({ key: 'signin', label: 'Sign in' });
     steps.push({ key: 'summary', label: 'Summary' });
@@ -570,8 +680,13 @@ export class TripDetailComponent implements OnInit, OnDestroy {
   private loadCustomDates(tripId: number): void {
     this.customOptions.set(null);
     this.bookingMode.set('fixed');
+    this.tripPlan.set(emptyTripPlan());
     this.tripService.getCustomDates(tripId).subscribe({
-      next: (o) => this.customOptions.set(o.durations.length > 0 ? o : null),
+      next: (o) => {
+        this.customOptions.set(o.durations.length > 0 ? o : null);
+        // Every trip except Koraput starts from Bhubaneswar — no "where are you starting from?" question.
+        if (o.builder && !o.builder.allowDestinationStart) this.tripPlan.set(emptyTripPlan(true));
+      },
       error: () => this.customOptions.set(null),
     });
   }
@@ -599,6 +714,8 @@ export class TripDetailComponent implements OnInit, OnDestroy {
     this.bookingMode.set(mode);
     if (mode === 'custom') this.ensureCustomDefaults();
     else this.resetTravellers(this.selectedSlot());
+    // "Customize your trip" starts on Travellers; fixed departures on the date list.
+    if (this.builder()) this.bookingStep.set(mode === 'custom' ? 'seats' : 'date');
   }
 
   // Swaps an old /trips/1 address for the readable /trips/1-puri-konark one in place (the server
@@ -815,12 +932,9 @@ export class TripDetailComponent implements OnInit, OnDestroy {
       .filter((s) => !s.isSoldOut && !s.isBookingClosed && s.startDate >= today)
       .sort((a, b) => a.startDate.localeCompare(b.startDate))[0] ?? t.dateSlots[0];
     if (next) {
-      // The admin's own days / nights when set, else counted from the dates (same rule as the API).
+      // The next departure's own length, from its dates (same rule as the API and the departure cards).
       // Overnight travel: the night out and the night back aren't trip nights (10 → 13 = 2 Days / 1 Night).
-      const countedNights = Math.max(0, Math.round((Date.parse(next.endDate) - Date.parse(next.startDate)) / 86_400_000) - (next.overnightTravel ? 2 : 0));
-      const own = t.durationDays != null && t.durationNights != null;
-      const days = own ? t.durationDays! : countedNights + 1;
-      const nights = own ? t.durationNights! : countedNights;
+      const { days, nights } = this.slotLength(next);
       // More than one length (per-length itineraries / custom dates): list them all, e.g. "1N / 2D · 2N / 3D".
       const lengths = this.tripLengths();
       facts.push({ icon: 'clock', label: 'Duration', value: lengths.length > 1 ? lengths.map((n) => this.shortLength(n)).join(' · ') : `${days} Day${days === 1 ? '' : 's'}${nights ? ` · ${nights} Night${nights === 1 ? '' : 's'}` : ''}` });
@@ -963,10 +1077,16 @@ export class TripDetailComponent implements OnInit, OnDestroy {
     // Open the date step on the month of the currently selected departure.
     const slot = this.selectedSlot();
     if (slot) this.selectedMonth.set(slot.startDate.slice(0, 7));
-    this.bookingStep.set('date');
+    // "Customize your trip" starts with the number of travellers (it decides the vehicle).
+    this.bookingStep.set(this.builderMode() ? 'seats' : 'date');
   }
 
   confirmDate(): void {
+    if (this.builderMode()) {
+      if (!this.customDatesReady()) return;
+      this.bookingStep.set('review');
+      return;
+    }
     if (this.bookingMode() === 'custom') {
       if (!this.customDatesReady()) return;
       // Custom packages are for groups (2+): start from the smallest group this length allows.
@@ -996,11 +1116,24 @@ export class TripDetailComponent implements OnInit, OnDestroy {
       this.bookingMode.set('custom');
       this.customNights.set(booking.custom.nights);
       this.customStart.set(booking.startDate.slice(0, 10));
+      const p = booking.custom.package;
+      if (p) {
+        const fromBbsr = p.departure === CustomTripDeparture.Bhubaneswar;
+        // Own train tickets is the Train card with "No, I'll book my own".
+        const byTrain = p.transport === CustomTripTransport.Train || p.transport === CustomTripTransport.OwnTrain;
+        this.tripPlan.set({
+          departure: p.departure,
+          transport: fromBbsr ? (byTrain ? CustomTripTransport.Train : p.transport) : null,
+          includeTrain: fromBbsr ? (byTrain ? p.transport === CustomTripTransport.Train : null) : p.trainIncluded,
+          includeStay: p.stayIncluded,
+          includeFood: p.foodIncluded,
+        });
+      }
     } else {
       this.bookingMode.set('fixed');
       this.selectedMonth.set(booking.startDate.slice(0, 7));
     }
-    this.bookingStep.set('date');
+    this.bookingStep.set(this.builderMode() ? 'seats' : 'date');
   }
 
   backToDate(): void {
@@ -1010,7 +1143,8 @@ export class TripDetailComponent implements OnInit, OnDestroy {
   // Keeps the chosen pickup point highlighted, so coming forward again only needs "Continue".
   backToSeats(): void {
     this.pickupConfirmed.set(false);
-    this.bookingStep.set('seats');
+    // With "Customize your trip" the step before pickup is the final price.
+    this.bookingStep.set(this.builderMode() ? 'review' : 'seats');
   }
 
   // Closing resets the trip page (sidebar back to the date picker + Continue). A paid or "pay
@@ -1067,7 +1201,10 @@ export class TripDetailComponent implements OnInit, OnDestroy {
   private proceedToBooking(): void {
     const custom = this.bookingMode() === 'custom';
     const params: BookingParams = {
-      key: custom ? `custom:${this.customNights()}:${this.customStart()}` : `slot:${this.selectedSlot()!.tripDateSlotId}`,
+      // A customized trip's choices are part of what was requested — a change makes a new request.
+      key: custom
+        ? `custom:${this.customNights()}:${this.customStart()}${this.builderMode() ? ':' + JSON.stringify(this.planChoice()) : ''}`
+        : `slot:${this.selectedSlot()!.tripDateSlotId}`,
       seats: this.seats(),
       gents: this.gents(),
       pickupId: this.selectedPickupPointId(),
@@ -1116,6 +1253,7 @@ export class TripDetailComponent implements OnInit, OnDestroy {
           clientRequestId: this.clientRequestId,
           customerNotes: null,
           agreedToTerms: true,
+          package: this.builderMode() ? this.planChoice() : null,
         })
       : this.bookingService.requestBooking({
           tripId: this.tripId,

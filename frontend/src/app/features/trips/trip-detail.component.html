@@ -756,6 +756,27 @@
       </div>
     }
 
+    <!-- "Customize your trip" live total (the API's — never a breakdown), on the Plan and Dates steps. -->
+    <ng-template #tripPriceStrip>
+      @if (planChoice()) {
+        <div class="tbstrip" aria-live="polite">
+          <div>
+            <small>Your customized {{ builder()?.destinationName }} trip · {{ customDuration()?.label }}</small>
+            @if (tripQuoteError()) {
+              <span class="tbstrip-err">{{ tripQuoteError() }}</span>
+            } @else if (tripQuote(); as q) {
+              <b [class.stale]="tripQuoteLoading()">₹{{ q.totalAmount | number:'1.0-0' }}</b>
+            } @else {
+              <b class="stale">Calculating…</b>
+            }
+          </div>
+          @if (tripQuote(); as q) {
+            @if (!tripQuoteError()) { <span class="tbstrip-pp">₹{{ q.perPersonPrice | number:'1.0-0' }} / person</span> }
+          }
+        </div>
+      }
+    </ng-template>
+
     <!-- Rooms allotted for the chosen group — shared by the fixed-departure and custom-dates Seats steps. -->
     <ng-template #roomsBlock>
             @if (t.inclusions.stay) {
@@ -969,7 +990,7 @@
           }
 
           @if (bookingStep() === 'date') {
-            @if (customOffered()) {
+            @if (customOffered() && !builderMode()) {
               <!-- Fixed group departures, or the group's own dates (only when the trip offers custom dates). -->
               <div class="cdmode" role="tablist" aria-label="How would you like to travel?">
                 <button type="button" role="tab" class="cdmode-opt" [class.on]="bookingMode() === 'fixed'" [attr.aria-selected]="bookingMode() === 'fixed'" (click)="chooseBookingMode('fixed')">
@@ -982,8 +1003,8 @@
             }
 
             @if (bookingMode() === 'custom' && customOptions(); as o) {
-              <h4 class="bktitle">Choose your own dates</h4>
-              <p class="note bksub">A private trip for your group, departing from Bhubaneswar.</p>
+              <h4 class="bktitle">{{ builderMode() ? 'Trip duration & dates' : 'Choose your own dates' }}</h4>
+              <p class="note bksub">A private trip for your group, departing from {{ departurePlace() }}.</p>
 
               <div class="cdlbl" id="cdLenLbl">Trip length</div>
               <div class="cddurs" role="radiogroup" aria-labelledby="cdLenLbl">
@@ -1016,16 +1037,24 @@
                       <small>Trip days {{ customTripDays()!.first | date:'EEE, d MMM' }} – {{ customTripDays()!.last | date:'EEE, d MMM' }}</small>
                     </div>
                   } @else {
-                    <div><small>Your trip · {{ customDuration()?.label }} · from Bhubaneswar</small><b>{{ customStart() | date:'EEE, d MMM' }} – {{ customEnd() | date:'EEE, d MMM y' }}</b></div>
+                    <div><small>Your trip · {{ customDuration()?.label }} · from {{ departurePlace() }}</small><b>{{ customStart() | date:'EEE, d MMM' }} – {{ customEnd() | date:'EEE, d MMM y' }}</b></div>
                   }
                 </div>
               }
 
-              <div class="bkactions">
-                <button type="button" class="btn block" [disabled]="!customDatesReady()" (click)="confirmDate()">
-                  Continue
-                </button>
-              </div>
+              @if (builderMode()) {
+                <ng-container [ngTemplateOutlet]="tripPriceStrip"></ng-container>
+                <div class="bkactions two">
+                  <button type="button" class="btn ghost" (click)="bookingStep.set('plan')">Back</button>
+                  <button type="button" class="btn" [disabled]="!customDatesReady() || !tripQuoteReady()" (click)="confirmDate()">Continue</button>
+                </div>
+              } @else {
+                <div class="bkactions">
+                  <button type="button" class="btn block" [disabled]="!customDatesReady()" (click)="confirmDate()">
+                    Continue
+                  </button>
+                </div>
+              }
             } @else {
               <h4 class="bktitle">Confirm your travel date</h4>
               <p class="note bksub">Keep the departure you picked, or choose another date below.</p>
@@ -1038,6 +1067,132 @@
                 </button>
               </div>
             }
+          } @else if (bookingStep() === 'seats' && builderMode() && builder(); as b) {
+            <!-- "Customize your trip" step 1: the group size decides the vehicle. -->
+            <div class="cdmode" role="tablist" aria-label="How would you like to travel?">
+              <button type="button" role="tab" class="cdmode-opt" [attr.aria-selected]="false" (click)="chooseBookingMode('fixed')">
+                <b>Group trips</b><small>Join others on set dates</small>
+              </button>
+              <button type="button" role="tab" class="cdmode-opt on" [attr.aria-selected]="true">
+                <b>Customize your trip</b><small>Private, your way</small>
+              </button>
+            </div>
+
+            <h4 class="bktitle">How many people are travelling?</h4>
+            <p class="note bksub">We'll pick the right vehicle for your group automatically.</p>
+
+            <div class="bkgender">
+              <div class="bkgender-row">
+                <span class="bkgender-ic" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="6" r="4"></circle><path d="M5 22v-6a5 5 0 0 1 5-5h4a5 5 0 0 1 5 5v6z"></path></svg>
+                </span>
+                <div><b>Gents</b><small>In your group</small></div>
+                <app-seat-selector label="gents" [(value)]="gents" [min]="0" [max]="b.maxPersons - ladies()"></app-seat-selector>
+              </div>
+              <div class="bkgender-row lady">
+                <span class="bkgender-ic" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor"><circle cx="12" cy="6" r="4"></circle><path d="M12 11l-7 11h14z"></path></svg>
+                </span>
+                <div><b>Ladies</b><small>In your group</small></div>
+                <app-seat-selector label="ladies" [(value)]="ladies" [min]="0" [max]="b.maxPersons - gents()"></app-seat-selector>
+              </div>
+              <p class="bkgender-note"><b>{{ seats() }} {{ seats() === 1 ? 'traveller' : 'travellers' }}</b></p>
+            </div>
+
+            @if (seats() < b.minPersons) {
+              <div class="errorbox" role="alert">A customized trip needs at least {{ b.minPersons }} {{ b.minPersons === 1 ? 'traveller' : 'travellers' }}.</div>
+            }
+            <p class="tbbig">
+              More than {{ b.maxPersons }} travelling?
+              <button type="button" class="bklink" (click)="openWhatsApp()">Contact the Ghumo Odisha team</button> for a customized group quotation.
+            </p>
+
+            <div class="bkactions">
+              <button type="button" class="btn block" [disabled]="seats() < b.minPersons || seats() > b.maxPersons" (click)="confirmTravellers()">Continue</button>
+            </div>
+          } @else if (bookingStep() === 'plan' && builder(); as b) {
+            <!-- "Customize your trip" step 2: departure, transport, stay and food. -->
+            <h4 class="bktitle">Plan your {{ b.destinationName }} trip</h4>
+            <p class="note bksub">{{ seats() }} {{ seats() === 1 ? 'traveller' : 'travellers' }} · <button type="button" class="bklink" (click)="bookingStep.set('seats')">Change</button></p>
+
+            <app-custom-trip-plan [options]="b" [persons]="seats()" [(plan)]="tripPlan"></app-custom-trip-plan>
+
+            <ng-container [ngTemplateOutlet]="tripPriceStrip"></ng-container>
+
+            <div class="bkactions two">
+              <button type="button" class="btn ghost" (click)="bookingStep.set('seats')">Back</button>
+              <button type="button" class="btn" [disabled]="!planChoice()" (click)="confirmPlan()">Continue</button>
+            </div>
+          } @else if (bookingStep() === 'review' && builder(); as b) {
+            <!-- "Customize your trip" step 4: the final price — the API's total, never its parts. -->
+            <div class="tbready">
+              <span class="tbready-tick" aria-hidden="true">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>
+              </span>
+              <h4 class="bktitle">Your {{ b.destinationName }} Trip Is Ready!</h4>
+            </div>
+
+            @let q = tripQuote();
+            @let p = tripPlan();
+            <div class="kv tbkv">
+              <span class="k">Total travellers</span><b>{{ seats() }}</b>
+              <span class="k">Departure</span><b>{{ departurePlace() }}</b>
+              <span class="k">Transport</span>
+              <b>
+                @if (p.departure === CustomTripDeparture.Bhubaneswar) {
+                  @if (p.transport === CustomTripTransport.Train) {
+                    Train{{ p.includeTrain ? ' · tickets booked by us' : ' · you book your own tickets' }}
+                  } @else {
+                    Private vehicle
+                  }
+                } @else {
+                  Local vehicle{{ p.includeTrain ? ' + train tickets' : '' }}
+                }
+              </b>
+              @if (q?.vehicle; as v) {
+                <span class="k">Vehicle</span><b>{{ v.name }}@if (v.examples.length) { <small class="tbsub">{{ v.examples.join(' · ') }}</small> }</b>
+              }
+              <span class="k">Accommodation</span><b>{{ p.includeStay ? 'Included' : 'Not included' }}@if (p.includeStay && q) { <small class="tbsub">{{ q.rooms }} {{ q.rooms === 1 ? 'room' : 'rooms' }}, shared</small> }</b>
+              <span class="k">Food</span><b>{{ p.includeFood ? 'Included' : 'Not included' }}</b>
+              <span class="k">Trip duration</span><b>{{ customDuration()?.label }}</b>
+              <span class="k">Dates</span>
+              <b>
+                @if (customOvernight()) {
+                  Leave {{ customStart() | date:'EEE, d MMM' }} night → back {{ customEnd() | date:'EEE, d MMM' }} morning
+                } @else {
+                  {{ customStart() | date:'EEE, d MMM' }} – {{ customEnd() | date:'EEE, d MMM y' }}
+                }
+              </b>
+            </div>
+
+            @if (tripQuoteReady() && q) {
+              <div class="tbtotal" aria-live="polite">
+                <small>Final package price</small>
+                <b>₹{{ q.totalAmount | number:'1.0-0' }}</b>
+                <span>₹{{ q.perPersonPrice | number:'1.0-0' }} per person · {{ q.durationLabel }}</span>
+              </div>
+              <div class="bkprice cdprice">
+                <div class="bkprice-now"><span>Pay now to confirm (₹{{ customOptions()!.advancePerPerson | number:'1.0-0' }} × {{ q.persons }})</span><b>₹{{ q.payNow | number:'1.0-0' }}</b></div>
+                <div><span>Balance before the trip</span><b>₹{{ q.balance | number:'1.0-0' }}</b></div>
+              </div>
+            } @else if (tripQuoteError()) {
+              <div class="errorbox" role="alert">{{ tripQuoteError() }}</div>
+            } @else {
+              <p class="note" aria-live="polite"><span class="spin"></span> Working out your price…</p>
+            }
+
+            @if (submitError()) {
+              <div class="errorbox" role="alert">{{ submitError() }}</div>
+            }
+
+            <p class="lm-terms bkterms">
+              By continuing, you agree to Ghumo Odisha's <a href="/terms" (click)="$event.preventDefault(); termsDialog.open()">Terms &amp; Conditions</a>.
+            </p>
+
+            <div class="bkactions two">
+              <button type="button" class="btn ghost" (click)="bookingStep.set('date')">Back</button>
+              <button type="button" class="btn" [disabled]="!tripQuoteReady() || submitting()" (click)="proceedFromReview()">Proceed to Booking</button>
+            </div>
           } @else if (bookingStep() === 'seats' && bookingMode() === 'custom') {
             <h4 class="bktitle">Who's travelling?</h4>
             <p class="note bksub">A personalized private trip — the package price is shared equally by your group.</p>

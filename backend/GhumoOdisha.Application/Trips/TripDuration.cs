@@ -3,8 +3,10 @@ using GhumoOdisha.Domain.Entities;
 namespace GhumoOdisha.Application.Trips;
 
 /// <summary>
-/// The one place a trip's "4 Days / 3 Nights" is worked out: the admin's own figures when set
-/// (a night departure isn't a day of the trip), else counted from the departure's dates.
+/// The one place a departure's "4 Days / 3 Nights" is worked out: always from that departure's own
+/// dates and overnight-travel flag — exactly what the admin saw ("1 Night / 2 Days") when creating
+/// it. The trip-wide Days / Nights never override a departure: a trip can run departures of
+/// different lengths, and a night departure is marked per departure with overnight travel.
 /// </summary>
 public static class TripDuration
 {
@@ -15,11 +17,6 @@ public static class TripDuration
     /// </summary>
     public static (int Days, int Nights) Of(Trip trip, DateOnly start, DateOnly end, bool overnightTravel = false)
     {
-        if (trip.DurationDays is { } days && trip.DurationNights is { } nights)
-        {
-            return (days, nights);
-        }
-
         var calendarNights = end.DayNumber - start.DayNumber;
         var tripNights = overnightTravel ? Math.Max(0, calendarNights - 2) : Math.Max(0, calendarNights);
         return (tripNights + 1, tripNights);

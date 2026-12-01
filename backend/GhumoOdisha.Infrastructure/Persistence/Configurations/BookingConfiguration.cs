@@ -43,6 +43,9 @@ public class BookingConfiguration : IEntityTypeConfiguration<Booking>
         builder.Property(b => b.PendingDiscountAmount).HasColumnType("decimal(10,2)");
         builder.Property(b => b.PendingCouponDiscountAmount).HasColumnType("decimal(10,2)");
         builder.Property(b => b.CustomPackageTotal).HasColumnType("decimal(10,2)");
+        builder.Property(b => b.CustomVehicleName).HasMaxLength(60);
+        builder.Property(b => b.CustomDeparturePlace).HasMaxLength(60);
+        builder.Property(b => b.CustomPriceBreakdown).HasMaxLength(2000);
 
         builder.Property(b => b.RequestedAt).HasColumnType("datetime(6)");
         builder.Property(b => b.ConfirmedAt).HasColumnType("datetime(6)");

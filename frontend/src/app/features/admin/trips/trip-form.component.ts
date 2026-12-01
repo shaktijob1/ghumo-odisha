@@ -10,6 +10,7 @@ import { toLocalDateKey } from '../../../shared/utils/date-key';
 import { BookingStateSwitchComponent } from './booking-state-switch.component';
 import { TripAboutEditorComponent } from './trip-about-editor.component';
 import { TripCustomPricingComponent } from './trip-custom-pricing.component';
+import { TripCustomBuilderComponent } from './trip-custom-builder.component';
 import { AdminDestinationListItem } from '../../../core/models/destination.model';
 import { TripStatus } from '../../../core/models/enums.model';
 import { ToastService } from '../../../core/services/toast.service';
@@ -22,7 +23,7 @@ type SlotDraft = { startDate: string; endDate: string; totalSeats: number; price
 @Component({
   selector: 'app-trip-form',
   standalone: true,
-  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterLink, StatePanelComponent, ImageUrlPipe, BookingStateSwitchComponent, TripAboutEditorComponent, TripCustomPricingComponent],
+  imports: [CommonModule, ReactiveFormsModule, FormsModule, RouterLink, StatePanelComponent, ImageUrlPipe, BookingStateSwitchComponent, TripAboutEditorComponent, TripCustomPricingComponent, TripCustomBuilderComponent],
   templateUrl: './trip-form.component.html',
   styles: `
     .places-chips { gap: 8px; margin: 4px 0 8px; }
@@ -709,8 +710,16 @@ export class TripFormComponent implements OnInit {
     });
   }
 
+  // A point bookings used is archived by the API (hidden here and on the trip page, kept on those
+  // bookings); an unused one is deleted. Either way it leaves this list.
   deletePickupPoint(id: number): void {
-    this.tripService.deletePickupPoint(id).subscribe(() => this.loadTrip(this.tripId!, true));
+    this.tripService.deletePickupPoint(id).subscribe({
+      next: () => {
+        this.toast.success('Pickup point removed.');
+        this.loadTrip(this.tripId!, true);
+      },
+      error: (err) => this.toast.error(err?.error?.message || 'Could not remove the pickup point. Please try again.'),
+    });
   }
 
   // converts a native <input type="time"> value ("HH:mm", 24h) into the

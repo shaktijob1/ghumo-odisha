@@ -58,7 +58,7 @@
           <span class="lbl">Nights</span>
           <input class="inp" type="number" min="0" max="60" placeholder="From the dates" formControlName="durationNights" />
         </div>
-        <p class="note" style="align-self:center;margin:0">Shown as "2 Days / 2 Nights" on the website. Leave both empty to count from each date range — set them when the trip leaves at night or returns early morning.</p>
+        <p class="note" style="align-self:center;margin:0">Only used while the trip has no departures. Each departure shows its own length from its dates — for a night departure, tick "Overnight travel" on that date range.</p>
       </div>
       <div class="fld">
         <span class="lbl">Included</span>
@@ -204,6 +204,8 @@
     <app-trip-about-editor [tripId]="t.tripId" [about]="t.about" [inclusions]="t.inclusions"></app-trip-about-editor>
 
     <app-trip-custom-pricing [tripId]="t.tripId"></app-trip-custom-pricing>
+
+    <app-trip-custom-builder [tripId]="t.tripId"></app-trip-custom-builder>
 
     <div class="formsec">
       <h4>Date ranges</h4>

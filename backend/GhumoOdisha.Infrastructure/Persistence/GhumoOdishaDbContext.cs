@@ -30,6 +30,9 @@ public class GhumoOdishaDbContext : DbContext, IGhumoOdishaDbContext
     public DbSet<TripDateSlot> TripDateSlots => Set<TripDateSlot>();
     public DbSet<TripCustomDuration> TripCustomDurations => Set<TripCustomDuration>();
     public DbSet<TripCustomPriceBand> TripCustomPriceBands => Set<TripCustomPriceBand>();
+    public DbSet<TripCustomBuilder> TripCustomBuilders => Set<TripCustomBuilder>();
+    public DbSet<TripCustomVehicle> TripCustomVehicles => Set<TripCustomVehicle>();
+    public DbSet<CustomTripRates> CustomTripRates => Set<CustomTripRates>();
     public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
     public DbSet<PushNotification> PushNotifications => Set<PushNotification>();
     public DbSet<Booking> Bookings => Set<Booking>();

@@ -67,7 +67,9 @@ public record AdminBookingDetailDto(
     int? PickupPointId = null,
     // "Choose your own dates" booking: its length and package price breakdown.
     bool IsCustom = false,
-    CustomDates.CustomBookingDetailsDto? Custom = null);
+    CustomDates.CustomBookingDetailsDto? Custom = null,
+    // "Customize your trip": where the money goes (admin only — never on the customer DTO).
+    CustomDates.CustomPackageBreakdownDto? CustomBreakdown = null);
 
 public record AdminTravellerDto(
     int BookingTravellerId,

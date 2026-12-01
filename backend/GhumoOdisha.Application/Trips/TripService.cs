@@ -919,7 +919,8 @@ public class TripService(IGhumoOdishaDbContext db, IImageStorage imageStorage) :
 
     public async Task UpdatePickupPointAsync(int pickupPointId, UpdatePickupPointRequest request, CancellationToken cancellationToken = default)
     {
-        var point = await db.PickupPoints.FirstOrDefaultAsync(p => p.PickupPointId == pickupPointId, cancellationToken)
+        // An archived (deleted) point is kept only as history for its bookings — it can't be edited.
+        var point = await db.PickupPoints.FirstOrDefaultAsync(p => p.PickupPointId == pickupPointId && !p.IsArchived, cancellationToken)
             ?? throw new NotFoundException("Pickup point not found.");
 
         point.Location = request.Location;
@@ -931,10 +932,22 @@ public class TripService(IGhumoOdishaDbContext db, IImageStorage imageStorage) :
 
     public async Task DeletePickupPointAsync(int pickupPointId, CancellationToken cancellationToken = default)
     {
-        var point = await db.PickupPoints.FirstOrDefaultAsync(p => p.PickupPointId == pickupPointId, cancellationToken)
+        var point = await db.PickupPoints.FirstOrDefaultAsync(p => p.PickupPointId == pickupPointId && !p.IsArchived, cancellationToken)
             ?? throw new NotFoundException("Pickup point not found.");
 
-        db.PickupPoints.Remove(point);
+        // Bookings (even cancelled or expired ones) keep pointing at the place they were picked up
+        // from, so a point they used is archived — gone from the trip page and admin lists — rather
+        // than deleted, which the database refuses while bookings reference it.
+        var usedByBookings = await db.Bookings.AnyAsync(b => b.PickupPointId == pickupPointId, cancellationToken);
+        if (usedByBookings)
+        {
+            point.IsArchived = true;
+        }
+        else
+        {
+            db.PickupPoints.Remove(point);
+        }
+
         await db.SaveChangesAsync(cancellationToken);
     }
 
@@ -1150,6 +1163,7 @@ public class TripService(IGhumoOdishaDbContext db, IImageStorage imageStorage) :
         .ToList();
 
     private static List<PickupPointDto> MapPickupPoints(Trip trip) => trip.PickupPoints
+        .Where(p => !p.IsArchived)
         .OrderBy(p => p.DisplayOrder)
         .Select(p => new PickupPointDto(p.PickupPointId, p.Location, p.Time, p.DisplayOrder))
         .ToList();

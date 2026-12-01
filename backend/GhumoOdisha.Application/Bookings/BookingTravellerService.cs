@@ -193,7 +193,8 @@ public partial class BookingTravellerService(IGhumoOdishaDbContext db) : IBookin
         {
             // Only one of this booking's own trip's pickup points — never another trip's.
             point = await db.PickupPoints.FirstOrDefaultAsync(
-                p => p.PickupPointId == request.PickupPointId.Value && p.TripId == booking.TripId, cancellationToken)
+                p => p.PickupPointId == request.PickupPointId.Value && p.TripId == booking.TripId
+                     && (!p.IsArchived || p.PickupPointId == booking.PickupPointId), cancellationToken)
                 ?? throw new ValidationAppException(["Choose one of this trip's pickup points."]);
         }
 

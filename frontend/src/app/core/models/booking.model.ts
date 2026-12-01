@@ -1,5 +1,5 @@
 import { AdminRefund, CustomerRefund } from './refund.model';
-import { CustomBookingDetails } from './custom-dates.model';
+import { CustomBookingDetails, CustomPackageBreakdown } from './custom-dates.model';
 import { BookingEventType, BookingSource, BookingStatus, Gender, PaymentMethod, PaymentStatus } from './enums.model';
 
 export interface AdminBookingListItem {
@@ -73,6 +73,8 @@ export interface AdminBookingDetail {
   /** "Choose your own dates" booking: its length and package price breakdown. */
   isCustom?: boolean;
   custom?: CustomBookingDetails | null;
+  /** "Customize your trip": where the money goes (admin only). */
+  customBreakdown?: CustomPackageBreakdown | null;
 }
 
 export interface AdminTraveller {

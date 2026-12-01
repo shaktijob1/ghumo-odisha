@@ -93,3 +93,25 @@
 .wapersons { display: flex; align-items: center; gap: 12px; }
 .wamodal .btn.wa-go { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: #25D366; border-color: #25D366; color: #fff; }
 .wamodal .btn.wa-go:hover { background: #1EBE5A; border-color: #1EBE5A; }
+
+/* ---- "Customize your trip" (departure / transport / stay / food) ---- */
+.tbbig { margin: 12px 2px 0; font-size: 12px; line-height: 1.5; color: var(--muted); }
+.tbbig .bklink { padding: 0; font-size: inherit; }
+/* Live total on the Plan and Dates steps — the API's figure only. */
+.tbstrip { display: flex; align-items: flex-end; justify-content: space-between; gap: 12px; margin-top: 16px; padding: 12px 14px; border-radius: var(--radius-card); background: var(--ink); color: #fff; }
+.tbstrip small { display: block; font-size: 11.5px; color: rgba(255, 255, 255, .72); }
+.tbstrip b { display: block; margin-top: 2px; font-size: 20px; font-weight: 600; letter-spacing: -.01em; }
+.tbstrip b.stale { opacity: .55; }
+.tbstrip-pp { flex-shrink: 0; font-size: 12px; color: rgba(255, 255, 255, .8); }
+.tbstrip-err { display: block; margin-top: 4px; font-size: 12.5px; line-height: 1.45; color: #FFD9D3; }
+/* Final price screen. */
+.tbready { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.tbready .bktitle { margin: 0; }
+.tbready-tick { display: grid; place-items: center; flex-shrink: 0; width: 32px; height: 32px; border-radius: 50%; background: var(--accent-soft); color: var(--accent); }
+.tbkv { padding: 14px; border: 1px solid var(--line); border-radius: var(--radius-card); font-size: 13px; }
+.tbkv b { font-weight: 600; }
+.tbsub { display: block; margin-top: 1px; font-size: 11.5px; font-weight: 400; color: var(--muted); }
+.tbtotal { margin-top: 12px; padding: 16px; border-radius: var(--radius-card); background: var(--accent); color: var(--accent-ink); text-align: center; }
+.tbtotal small { display: block; font-size: 12px; opacity: .85; }
+.tbtotal b { display: block; margin: 2px 0; font-size: 28px; font-weight: 600; letter-spacing: -.02em; }
+.tbtotal span { font-size: 12px; opacity: .85; }

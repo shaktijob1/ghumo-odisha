@@ -287,14 +287,10 @@ export class TripCardComponent implements OnInit, OnDestroy {
   readonly showAdvanceBadge = true;
 
   get shortDuration(): string {
-    // The admin's own figures win (a night departure isn't a day of the trip).
-    if (this.trip.durationDays != null && this.trip.durationNights != null) return `${this.trip.durationDays}D/${this.trip.durationNights}N`;
-    if (!this.trip.nextSlotStartDate || !this.trip.nextSlotEndDate) return '';
-    const start = new Date(this.trip.nextSlotStartDate);
-    const end = new Date(this.trip.nextSlotEndDate);
-    const days = Math.round((end.getTime() - start.getTime()) / 86400000) + 1;
-    const nights = days - 1;
-    return `${days}D/${nights}N`;
+    // The next departure's own length, worked out by the API from its dates and overnight travel
+    // ("2 Days / 1 Night" → "2D/1N") — the same figure the trip page shows for that departure.
+    const m = /^(\d+) Days? \/ (\d+) Nights?$/.exec(this.trip.durationLabel ?? '');
+    return m ? `${m[1]}D/${m[2]}N` : '';
   }
 
   // Calendar days from today (local time) to the next departure.

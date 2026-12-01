@@ -112,7 +112,7 @@ public class BookingService(
         if (request.PickupPointId.HasValue)
         {
             pickupPoint = await db.PickupPoints.FirstOrDefaultAsync(
-                p => p.PickupPointId == request.PickupPointId.Value && p.TripId == trip.TripId, cancellationToken)
+                p => p.PickupPointId == request.PickupPointId.Value && p.TripId == trip.TripId && !p.IsArchived, cancellationToken)
                 ?? throw new NotFoundException("Pickup point not found for this trip.");
         }
 
@@ -238,28 +238,48 @@ public class BookingService(
             throw new ValidationAppException([$"Please pick a start date on or before {latest:d MMM yyyy}."]);
         }
 
-        var duration = await db.TripCustomDurations.AsNoTracking()
-            .Include(d => d.PriceBands)
-            .FirstOrDefaultAsync(d => d.TripId == trip.TripId && d.Nights == request.Nights, cancellationToken);
-        if (duration is null || duration.PriceBands.Count == 0)
-        {
-            throw new ValidationAppException([$"{CustomDatePricing.DurationLabel(request.Nights)} isn't offered for this trip."]);
-        }
-
-        // Persons = gents + ladies; the stored bands decide what's allowed (2–12 today) and the price.
+        // Persons = gents + ladies. Priced from "Customize your trip" when the trip has it switched on,
+        // otherwise from the stored group-size bands — either way only from what's in the database.
         var persons = request.MaleCount + request.FemaleCount;
-        var quote = CustomDatePricing.Quote(
-            duration.PriceBands.Select(b => new PriceBand(b.MinPersons, b.MaxPersons, b.TotalPrice)).ToList(),
-            persons, BookingPaymentService.PerSeatAdvanceAmount);
+        var builder = await CustomTripBuilderService.LoadEnabledAsync(db, trip.TripId, cancellationToken);
+        CustomQuote quote;
+        BuilderQuote? built = null;
+        BuilderChoice? choice = null;
+        if (builder is not null)
+        {
+            if (request.Package is null)
+            {
+                throw new ValidationAppException(["Please choose your departure, transport, stay and food options."]);
+            }
+
+            choice = CustomTripBuilderService.ToChoice(request.Package);
+            built = CustomTripBuilderPricing.Quote(builder.Settings, builder.Vehicles, request.Nights, persons, choice, BookingPaymentService.PerSeatAdvanceAmount);
+            quote = new CustomQuote(persons, built.PerPersonPrice, built.TotalAmount, built.PackageTotal, persons, persons, built.PayNow, built.Balance);
+        }
+        else
+        {
+            var duration = await db.TripCustomDurations.AsNoTracking()
+                .Include(d => d.PriceBands)
+                .FirstOrDefaultAsync(d => d.TripId == trip.TripId && d.Nights == request.Nights, cancellationToken);
+            if (duration is null || duration.PriceBands.Count == 0)
+            {
+                throw new ValidationAppException([$"{CustomDatePricing.DurationLabel(request.Nights)} isn't offered for this trip."]);
+            }
+
+            quote = CustomDatePricing.Quote(
+                duration.PriceBands.Select(b => new PriceBand(b.MinPersons, b.MaxPersons, b.TotalPrice)).ToList(),
+                persons, BookingPaymentService.PerSeatAdvanceAmount);
+        }
 
         var customer = await db.Customers.FirstOrDefaultAsync(c => c.CustomerId == customerId, cancellationToken)
             ?? throw new NotFoundException("Customer not found.");
 
         PickupPoint? pickupPoint = null;
-        if (request.PickupPointId.HasValue)
+        // A group starting at the destination isn't picked up in Bhubaneswar.
+        if (request.PickupPointId.HasValue && choice?.Departure != CustomTripDeparture.Destination)
         {
             pickupPoint = await db.PickupPoints.FirstOrDefaultAsync(
-                p => p.PickupPointId == request.PickupPointId.Value && p.TripId == trip.TripId, cancellationToken)
+                p => p.PickupPointId == request.PickupPointId.Value && p.TripId == trip.TripId && !p.IsArchived, cancellationToken)
                 ?? throw new NotFoundException("Pickup point not found for this trip.");
         }
 
@@ -271,7 +291,11 @@ public class BookingService(
 
         var now = DateTime.UtcNow;
         // Overnight travel: the start is the night they leave; the road nights there and back aren't counted.
-        var endDate = CustomDatePricing.EndDate(request.StartDate, request.Nights, trip.CustomDatesOvernightTravel);
+        // A customized trip starting at the destination has no road nights.
+        var overnight = choice is null
+            ? trip.CustomDatesOvernightTravel
+            : CustomTripBuilderPricing.UsesOvernightTravel(trip.CustomDatesOvernightTravel, choice.Departure);
+        var endDate = CustomDatePricing.EndDate(request.StartDate, request.Nights, overnight);
         var booking = new Booking
         {
             BookingNumber = await BookingNumbers.NextAsync(db, cancellationToken),
@@ -283,8 +307,16 @@ public class BookingService(
             CustomEndDate = endDate,
             CustomNights = request.Nights,
             CustomPackageTotal = quote.PackageTotal,
-            CustomBandMinPersons = quote.BandMinPersons,
-            CustomBandMaxPersons = quote.BandMaxPersons,
+            CustomBandMinPersons = built is null ? quote.BandMinPersons : null,
+            CustomBandMaxPersons = built is null ? quote.BandMaxPersons : null,
+            CustomDeparture = choice?.Departure,
+            CustomDeparturePlace = choice is null ? null : CustomTripBuilderPricing.DepartureLabel(choice.Departure, builder!.Settings.DestinationName),
+            CustomTransport = choice?.Departure == CustomTripDeparture.Bhubaneswar ? choice.Transport : null,
+            CustomTrainIncluded = built?.TrainIncluded,
+            CustomStayIncluded = choice?.IncludeStay,
+            CustomFoodIncluded = choice?.IncludeFood,
+            CustomVehicleName = built?.Vehicle?.Name,
+            CustomPriceBreakdown = built is null ? null : CustomTripBuilderService.SerializeBreakdown(built.Breakdown),
             PickupPointId = pickupPoint?.PickupPointId,
             NumberOfSeats = persons,
             MaleCount = request.MaleCount,
@@ -314,11 +346,27 @@ public class BookingService(
         }
 
         db.Bookings.Add(booking);
-        BookingTimeline.Add(db, booking, BookingEventType.Requested, "Custom dates requested",
-            $"{SeatsText(persons, request.MaleCount, request.FemaleCount)} · {CustomDatePricing.DurationLabel(request.Nights)}{(trip.CustomDatesOvernightTravel ? " + overnight travel" : "")} · " +
-            $"{request.StartDate:d MMM yyyy} → {endDate:d MMM yyyy} · {BookingTimeline.Money(quote.PackageTotal)} package " +
-            $"({quote.BandMinPersons}–{quote.BandMaxPersons} persons) = {BookingTimeline.Money(quote.PerPersonPrice)} each · Total {BookingTimeline.Money(quote.TotalAmount)}",
-            BookingTimeline.Customer, at: now);
+        if (built is null)
+        {
+            BookingTimeline.Add(db, booking, BookingEventType.Requested, "Custom dates requested",
+                $"{SeatsText(persons, request.MaleCount, request.FemaleCount)} · {CustomDatePricing.DurationLabel(request.Nights)}{(overnight ? " + overnight travel" : "")} · " +
+                $"{request.StartDate:d MMM yyyy} → {endDate:d MMM yyyy} · {BookingTimeline.Money(quote.PackageTotal)} package " +
+                $"({quote.BandMinPersons}–{quote.BandMaxPersons} persons) = {BookingTimeline.Money(quote.PerPersonPrice)} each · Total {BookingTimeline.Money(quote.TotalAmount)}",
+                BookingTimeline.Customer, at: now);
+        }
+        else
+        {
+            // The customer sees their choices and total; the breakdown goes on an admin-only entry.
+            BookingTimeline.Add(db, booking, BookingEventType.Requested, "Customized trip requested",
+                $"{SeatsText(persons, request.MaleCount, request.FemaleCount)} · {CustomDatePricing.DurationLabel(request.Nights)}{(overnight ? " + overnight travel" : "")} · " +
+                $"{request.StartDate:d MMM yyyy} → {endDate:d MMM yyyy} · {PackageSummary(booking)} · Total {BookingTimeline.Money(quote.TotalAmount)}",
+                BookingTimeline.Customer, at: now);
+            var b = built.Breakdown;
+            BookingTimeline.Add(db, booking, BookingEventType.Requested, "Price breakdown (internal)",
+                $"Vehicle {BookingTimeline.Money(b.Vehicle)} · Train {BookingTimeline.Money(b.Train)} · Stay {BookingTimeline.Money(b.Stay)} ({persons} × {b.Nights} night(s)) · " +
+                $"Food {BookingTimeline.Money(b.Food)} ({persons} × {b.Days} day(s)) · Agency {BookingTimeline.Money(b.Agency)} · Rounding {BookingTimeline.Money(b.Rounding)}",
+                BookingTimeline.System, visibleToCustomer: false, at: now);
+        }
 
         db.TermsAcceptances.Add(new TermsAcceptance
         {
@@ -567,7 +615,8 @@ public class BookingService(
             booking.PickupPoint?.Time,
             booking.PickupPointId,
             booking.IsCustom,
-            CustomDetailsOf(booking));
+            CustomDetailsOf(booking),
+            CustomTripBuilderService.ReadBreakdown(booking.CustomPriceBreakdown));
     }
 
     private async Task<IReadOnlyList<BookingPaymentDto>> GetPaymentDtosAsync(int bookingId, CancellationToken cancellationToken) =>
@@ -1667,7 +1716,7 @@ public class BookingService(
         Booking booking, Trip trip, TripDateSlot slot, Customer customer, CancellationToken cancellationToken)
     {
         var pickupPoints = await db.PickupPoints.AsNoTracking()
-            .Where(p => p.TripId == trip.TripId)
+            .Where(p => p.TripId == trip.TripId && !p.IsArchived)
             .OrderBy(p => p.DisplayOrder).ThenBy(p => p.PickupPointId)
             .ToListAsync(cancellationToken);
 
@@ -1754,8 +1803,31 @@ public class BookingService(
     internal static CustomBookingDetailsDto? CustomDetailsOf(Booking booking) =>
         booking.IsCustom && booking.CustomNights is { } nights
             ? new CustomBookingDetailsDto(nights, nights + 1, CustomDatePricing.DurationLabel(nights),
-                booking.CustomPackageTotal ?? 0m, booking.CustomBandMinPersons ?? 0, booking.CustomBandMaxPersons ?? 0, booking.OvernightTravel)
+                booking.CustomPackageTotal ?? 0m, booking.CustomBandMinPersons ?? 0, booking.CustomBandMaxPersons ?? 0, booking.OvernightTravel,
+                PackageChoicesOf(booking))
             : null;
+
+    /// <summary>A customized trip's choices (no amounts — safe for the customer); null for band-priced bookings.</summary>
+    internal static CustomPackageChoicesDto? PackageChoicesOf(Booking booking) =>
+        booking.CustomDeparture is { } departure
+            ? new CustomPackageChoicesDto(
+                departure,
+                booking.CustomDeparturePlace ?? CustomTripBuilderPricing.DepartureLabel(departure, "Destination"),
+                booking.CustomTransport,
+                CustomTripBuilderService.TransportLabel(departure, booking.CustomTransport, booking.CustomTrainIncluded == true, booking.CustomVehicleName is not null),
+                booking.CustomVehicleName,
+                booking.CustomTrainIncluded == true,
+                booking.CustomStayIncluded == true,
+                booking.CustomFoodIncluded == true)
+            : null;
+
+    /// <summary>"From Koraput · Local vehicle (7 Seater) · Stay ✓ · Food ✗" for the timeline.</summary>
+    private static string PackageSummary(Booking booking)
+    {
+        var p = PackageChoicesOf(booking)!;
+        var vehicle = p.VehicleName is null ? "" : $" ({p.VehicleName})";
+        return $"From {p.DeparturePlace} · {p.TransportLabel}{vehicle} · Stay {(p.StayIncluded ? "included" : "not included")} · Food {(p.FoodIncluded ? "included" : "not included")}";
+    }
 
     private static Refunds.Dtos.CustomerRefundDto? ToCustomerRefund(BookingRefund? refund) => refund is null ? null : new(
         refund.Amount, refund.Status, refund.Method, refund.Reference, refund.RequestedAt, refund.InitiatedAt, refund.SettledAt);

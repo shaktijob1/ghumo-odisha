@@ -133,6 +133,7 @@ builder.Services.AddScoped<IBookingService, BookingService>();
 builder.Services.AddScoped<ISocialProofService, SocialProofService>();
 builder.Services.Configure<CustomBookingOptions>(builder.Configuration.GetSection(CustomBookingOptions.SectionName));
 builder.Services.AddScoped<ICustomDateService, CustomDateService>();
+builder.Services.AddScoped<ICustomTripBuilderService, CustomTripBuilderService>();
 builder.Services.AddScoped<IBookingTravellerService, BookingTravellerService>();
 builder.Services.AddScoped<ICustomerService, CustomerService>();
 builder.Services.AddScoped<IRefundService, RefundService>();
@@ -324,6 +325,14 @@ builder.Services.AddRateLimiter(options =>
         factory: _ => new FixedWindowRateLimiterOptions
         {
             PermitLimit = 40,
+            Window = TimeSpan.FromMinutes(1)
+        }));
+    // "Customize your trip" live price — re-asked on every toggle, so generous, but not for scraping rates.
+    options.AddPolicy("CustomQuote", context => RateLimitPartition.GetFixedWindowLimiter(
+        partitionKey: context.Connection.RemoteIpAddress?.ToString() ?? "unknown",
+        factory: _ => new FixedWindowRateLimiterOptions
+        {
+            PermitLimit = 90,
             Window = TimeSpan.FromMinutes(1)
         }));
 });

@@ -264,7 +264,7 @@ public class CrmMessageService(IGhumoOdishaDbContext db) : ICrmMessageService
         }
         else
         {
-            var points = trip.PickupPoints.OrderBy(p => p.DisplayOrder).Select(p => p.Location).ToList();
+            var points = trip.PickupPoints.Where(p => !p.IsArchived).OrderBy(p => p.DisplayOrder).Select(p => p.Location).ToList();
             pickup = points.Count > 0 ? string.Join(", ", points) : null;
         }
 

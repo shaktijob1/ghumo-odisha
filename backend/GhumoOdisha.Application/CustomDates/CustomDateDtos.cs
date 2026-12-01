@@ -13,7 +13,10 @@ public record CustomDateOptionsDto(
     IReadOnlyList<CustomDurationDto> Durations,
     // Overnight journey both ways: the start date is the night the group leaves Bhubaneswar and
     // the return is the morning after the last trip day (end = start + nights + 2).
-    bool OvernightTravel = false);
+    bool OvernightTravel = false,
+    // Set when the trip prices own dates with "Customize your trip" (departure, transport, stay,
+    // food) instead of the group-size bands — Durations then carry no bands.
+    CustomBuilderOptionsDto? Builder = null);
 
 /// <summary>Admin → Trip → Custom dates pricing.</summary>
 public record AdminCustomPricingDto(
@@ -41,7 +44,9 @@ public record CreateCustomBookingRequest(
     int? PickupPointId,
     bool AgreedToTerms,
     Guid? ClientRequestId = null,
-    string? CustomerNotes = null);
+    string? CustomerNotes = null,
+    // Required when the trip uses "Customize your trip": the group's choices (never a price).
+    CustomTripChoiceDto? Package = null);
 
 /// <summary>A custom booking's length and price breakdown, for My Bookings and the admin.</summary>
 public record CustomBookingDetailsDto(
@@ -52,4 +57,6 @@ public record CustomBookingDetailsDto(
     int BandMinPersons,
     int BandMaxPersons,
     // Left Bhubaneswar the night of the start date and back the morning of the end date.
-    bool OvernightTravel = false);
+    bool OvernightTravel = false,
+    // "Customize your trip" bookings: what the group chose (no amounts). Null for band-priced ones.
+    CustomPackageChoicesDto? Package = null);
